@@ -224,7 +224,7 @@ describe('Estudiantes: formulario EE anónimo', () => {
       (SELECT COUNT(*)::int FROM evaluacion_respuesta_items i JOIN evaluacion_respuestas r USING (id_respuesta)
         WHERE r.periodo = $1 AND r.tipo_formulario = 'EE') AS items`, [ACTUAL]))[0];
     const resumen = async () => (await coord.get(`/eval-docente/resultados?periodo=${ACTUAL}`)).body.data.unidades
-      .map((u) => [u.id_docente, u.id_cohorte, u.ee?.respuestas ?? 0, u.ee?.global?.pct_ip ?? null, u.ee?.idst_d?.por_variable?.valor ?? null])
+      .map((u) => [u.id_docente, u.id_cohorte, u.ee?.respuestas ?? 0, u.ee?.caracteristicas?.map((c) => c.pct_ip) ?? null, u.ee?.idst_d?.valor ?? null])
       .sort((a, b) => `${a[0]}|${a[1]}`.localeCompare(`${b[0]}|${b[1]}`));
 
     // Abierta: la respuesta recién guardada comparte transacción con su constancia (el riesgo que se corrige).
@@ -318,12 +318,14 @@ describe('Resultados (RF-EVAL-02 a 04)', () => {
     for (const esperado of o.unidades.filter((u) => u.ee)) {
       const u = r.body.data.unidades.find((x) => x.id_docente === esperado.id_docente && x.id_cohorte === esperado.id_cohorte);
       expect(u.ee.respuestas).toBe(esperado.ee.respuestas);
-      expect(u.ee.caracteristicas.map((c) => [c.pct_ip, c.sigla, c.excel.pct_ip])).toEqual(esperado.ee.caracteristicas.map((c) => [c.pct_ip, c.sigla, c.excel.pct_ip]));
+      expect(u.ee.caracteristicas.map((c) => [c.pct_ip, c.sigla])).toEqual(esperado.ee.caracteristicas.map((c) => [c.pct_ip, c.sigla]));
       expect(u.ee.idst_d).toEqual(esperado.ee.idst_d);
-      expect(u.ec?.global.pct_ip ?? null).toBe(esperado.ec?.global.pct_ip ?? null);
-      expect(u.ae?.global.pct_ip ?? null).toBe(esperado.ae?.global.pct_ip ?? null);
+      expect(u.ec?.idst_d ?? null).toEqual(esperado.ec?.idst_d ?? null);
+      expect(u.ae?.idst_d ?? null).toEqual(esperado.ae?.idst_d ?? null);
     }
-    expect(r.body.data.programa.idst_p).toEqual(o.programa.idst_p);
+    // Resumen estadístico del programa (Art. 12); el oráculo identifica a los docentes por correo.
+    const resumenProg = (cs) => cs.map((c) => [c.caracteristica, c.n, c.promedio.toFixed(9), c.desviacion.toFixed(9), c.mejor.pct_ip.toFixed(9), c.peor.pct_ip.toFixed(9)]);
+    expect(resumenProg(r.body.data.programa.caracteristicas)).toEqual(resumenProg(o.programa.caracteristicas));
     expect(r.body.data.programa.idsc).toEqual(o.programa.idsc);
     expect(r.body.data.historico.map((h) => h.periodo)).toEqual(expect.arrayContaining(['2022-A', '2025-B']));
   });
@@ -360,7 +362,7 @@ describe('Resultados (RF-EVAL-02 a 04)', () => {
     expect(x.status).toBe(200);
     const libro = new ExcelJS.Workbook();
     await libro.xlsx.load(x.body);
-    expect(libro.worksheets.map((h) => h.name)).toEqual(['2025-B', 'EC y AE', 'IDSC-Prog', 'IDST-P', 'Notas']);
+    expect(libro.worksheets.map((h) => h.name)).toEqual(['2025-B', 'EC y AE', 'Programa', 'Programa por variable', 'Histórico', 'Notas']);
     expect(libro.getWorksheet('2025-B').getCell('A1').value).toBe('DOCENTE');
     const pdf = await coord.descargar('/eval-docente/resultados/informe.pdf?periodo=2025-B&poblacion=posgrado');
     expect(pdf.status).toBe(200);

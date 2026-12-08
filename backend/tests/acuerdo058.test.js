@@ -11,15 +11,13 @@ const excel = fs.existsSync(RUTA_EXCEL) ? JSON.parse(fs.readFileSync(RUTA_EXCEL,
 const conExcel = excel ? describe : describe.skip;
 if (!excel) console.warn(`Pruebas con el libro de Coordinación omitidas: falta ${RUTA_EXCEL} (no versionado).`);
 const {
-  categorizar, categoria, indicadores, indicadoresExcel, contar, sumarConteos, conteoCountifExcel, idstD, resultadoFormulario,
-  idsc, promedioIpPorCaracteristica, idstP, valoracionExtrema, filtrarExtremas, META_PCT,
+  categorizar, categoria, indicadores, contar, sumarConteos, idstD, resultadoFormulario,
+  idsc, consolidadoCalificaciones, valoracionExtrema, filtrarExtremas,
 } = require('../src/modules/evalDocente/acuerdo058');
 
 const SIGLA = { 'Gran Fortaleza': 'GF', Fortaleza: 'F', 'Transición': 'T', Debilidad: 'D', 'Gran Debilidad': 'GD' };
-const C_DOCENTE = ['1', '2', '3', '4', '5', '6'];
 
-// Indicadores de una característica del Excel con cada método.
-const metodoExcel = (c) => indicadoresExcel(c.preguntas);
+// %IP del Acuerdo para una característica del libro (porcentajes por pregunta sumados ∝ repeticiones).
 const metodoAcuerdo = (c) => indicadores(sumarConteos(c.preguntas)); // porcentajes sumados ∝ repeticiones
 
 describe('Categorías del %IP (RF-EVAL-03; Acuerdo 058, Art. 2)', () => {
@@ -61,7 +59,7 @@ describe('%IP y %IN (RF-EVAL-02; considerandos del Acuerdo 058)', () => {
   });
 });
 
-conExcel('Libro de Coordinación: método del Excel (COUNTIF) frente al Acuerdo', () => {
+conExcel('Libro de Coordinación: el %IP del Acuerdo sobre los datos reales', () => {
   const bloques = excel.hojas.flatMap((h) => h.docentes.map((d) => ({ ...d, periodo: h.periodo })));
 
   it('el fixture tiene los 5 semestres y 51 bloques docente–promoción', () => {
@@ -69,42 +67,8 @@ conExcel('Libro de Coordinación: método del Excel (COUNTIF) frente al Acuerdo'
     expect(bloques).toHaveLength(51);
   });
 
-  it('conteoCountifExcel reproduce «Ocurrencias», «Indicador IP» y «Categoría IP» de TODAS las características del libro', () => {
-    let comparadas = 0;
-    for (const b of bloques) {
-      for (const [c, datos] of Object.entries(b.caracteristicas)) {
-        const r = metodoExcel(datos);
-        if (datos.ip_excel === '#DIV/0!') {
-          // 2024-A, D10: bloque sin valoraciones; el Excel divide por cero y la plataforma deja el %IP sin definir.
-          expect(r).toMatchObject({ pct_ip: null, categoria: null });
-        } else {
-          expect(r.pct_ip).toBeCloseTo(datos.ip_excel, 9);
-          expect(r.categoria).toBe(datos.categoria_excel);
-        }
-        for (const v of ['MA', 'A', 'I', 'MI']) expect(conteoCountifExcel(datos.preguntas)[v]).toBe(datos.ocurrencias_excel[v]);
-        comparadas += 1;
-        expect(c).toMatch(/^[0-6]$/);
-      }
-    }
-    expect(comparadas).toBe(51 * 7);
-  });
-
-  it('celdas exactas del libro, hoja 2024-A: D2·C3 = 87,5; D2·C0 = 90,909…; IDST-D de D4–D9 = 1', () => {
-    const h = excel.hojas[4];
-    const d2 = h.docentes.find((d) => d.codigo === 'D2').caracteristicas;
-    expect(metodoExcel(d2['3']).pct_ip).toBe(87.5);
-    expect(metodoExcel(d2['0']).pct_ip).toBe(100 / 1.1); // 90,9090…
-    expect(metodoExcel(d2['0']).pct_ip).toBe(d2['0'].ip_excel);
-    for (const codigo of ['D4', 'D5', 'D6', 'D7', 'D8', 'D9']) {
-      const cs = h.docentes.find((d) => d.codigo === codigo).caracteristicas;
-      const caracteristicas = C_DOCENTE.map((c) => ({ cuenta_docente: true, ...metodoExcel(cs[c]) }));
-      expect(idstD({ variables: [], caracteristicas }, 'caracteristica').valor).toBe(1);
-    }
-  });
-
-  it('caso 2024-A, D2, C3: el Excel da 87,5 % y el Acuerdo ≈ 93,65 % (cuenta repeticiones, no preguntas)', () => {
+  it('caso 2024-A, D2, C3: el Acuerdo da ≈ 93,65 % (cuenta repeticiones; el libro, con COUNTIF, daba 87,5 %)', () => {
     const c3 = excel.hojas[4].docentes.find((d) => d.codigo === 'D2').caracteristicas['3'];
-    expect(metodoExcel(c3).pct_ip).toBe(87.5);
     expect(c3.ip_excel).toBe(87.5);
     // Porcentajes sumados: MA 375, A 175, I 50 → IP = 737,5; IN = 50.
     expect(metodoAcuerdo(c3).pct_ip).toBeCloseTo((737.5 / 787.5) * 100, 9);
@@ -118,82 +82,10 @@ conExcel('Libro de Coordinación: método del Excel (COUNTIF) frente al Acuerdo'
     expect(indicadores(repeticiones).pct_ip).toBeCloseTo(metodoAcuerdo(c3).pct_ip, 9);
   });
 
-  it('muestra cuántas características cambian de valor y de categoría entre ambos métodos', () => {
-    let distintas = 0;
-    let cambiaCategoria = 0;
-    let haciaArriba = 0;
-    for (const b of bloques) {
-      for (const c of C_DOCENTE) {
-        const datos = b.caracteristicas[c];
-        if (!datos.preguntas.length) continue;
-        const e = metodoExcel(datos);
-        const a = metodoAcuerdo(datos);
-        if (Math.abs(e.pct_ip - a.pct_ip) > 1e-9) distintas += 1;
-        if (e.sigla !== a.sigla) cambiaCategoria += 1;
-        if (e.sigla !== a.sigla && a.pct_ip > e.pct_ip) haciaArriba += 1;
-      }
-    }
-    // Valores medidos con el libro real; documentados en PENDIENTES.md §8.
-    // De 306 características C1–C6 con datos, 87 cambian de valor y 24 de categoría, todas hacia arriba
-    // (p. ej. la única Transición de 2022-A, D4·C5, pasa de 57,7 % a 75,0 %, Fortaleza).
-    expect({ distintas, cambiaCategoria, haciaArriba }).toEqual({ distintas: 87, cambiaCategoria: 24, haciaArriba: 24 });
-    const d4 = excel.hojas[0].docentes.find((d) => d.codigo === 'D4').caracteristicas['5'];
-    expect(metodoExcel(d4).sigla).toBe('T');
-    expect(metodoAcuerdo(d4)).toMatchObject({ sigla: 'F' });
-    expect(metodoAcuerdo(d4).pct_ip).toBeCloseTo(75, 1); // porcentajes del libro redondeados a 0,1
-  });
-
-  it('IDST-D por característica (C1–C6 / 6) con el método del Excel reproduce la columna IDST-D del libro', () => {
-    for (const h of excel.hojas) {
-      for (const resumen of h.resumenes) {
-        for (const fila of resumen.docentes) {
-          const b = h.docentes.find((d) => d.codigo === fila.codigo);
-          const caracteristicas = C_DOCENTE.map((c) => ({ cuenta_docente: true, ...metodoExcel(b.caracteristicas[c]) }));
-          expect(caracteristicas.map((x) => x.sigla)).toEqual(fila.siglas);
-          const r = idstD({ variables: [], caracteristicas }, 'caracteristica');
-          expect(r.valor).toBeCloseTo(fila.idst_d_excel, 12);
-        }
-      }
-    }
-  });
-
-  it('IDST-P de cada promoción = promedio de sus IDST-D, y el del semestre = promedio de las promociones (hoja IDST-P)', () => {
-    for (const h of excel.hojas) {
-      const porPromocion = h.resumenes.map((resumen) => {
-        const valores = resumen.docentes.map((fila) => {
-          const b = h.docentes.find((d) => d.codigo === fila.codigo);
-          const cs = C_DOCENTE.map((c) => ({ cuenta_docente: true, ...metodoExcel(b.caracteristicas[c]) }));
-          return idstD({ variables: [], caracteristicas: cs }, 'caracteristica').valor;
-        });
-        expect(idstP(valores)).toBeCloseTo(resumen.idst_p_excel, 12);
-        return idstP(valores);
-      });
-      expect(idstP(porPromocion)).toBeCloseTo(excel.idst_p_semestre_excel[h.periodo], 12);
-    }
-  });
-
-  it('promedio del %IP por característica (tabla 22 del indicador) reproduce la hoja IDST-P salvo el error de 2023-B', () => {
-    const NOMBRES = ['C1', 'C2', 'C3', 'C4', 'C5', 'C6'];
-    for (const h of excel.hojas) {
-      const porPromocion = h.resumenes.map((resumen) => promedioIpPorCaracteristica(resumen.docentes.map((fila) => {
-        const b = h.docentes.find((d) => d.codigo === fila.codigo);
-        return { caracteristicas: C_DOCENTE.map((c) => ({ caracteristica: Number(c), nombre: c, cuenta_docente: true, ...metodoExcel(b.caracteristicas[c]) })) };
-      })));
-      NOMBRES.forEach((nombre, i) => {
-        const valorExcel = excel.promedio_caracteristica_excel[nombre][h.periodo];
-        if (h.periodo === '2023-B') {
-          // Error del libro: K4:K9 promedian '2023-B'!F111 con 'IDST-P'!F136 (vacía), es decir, solo la 1.ª promoción.
-          expect(porPromocion[0][i].promedio).toBeCloseTo(valorExcel, 9);
-        } else {
-          expect((porPromocion[0][i].promedio + porPromocion[1][i].promedio) / 2).toBeCloseTo(valorExcel, 9);
-        }
-      });
-    }
-  });
-
-  it('valores publicados en Indicador_Docentes_Evaluados_MaIE.docx (IDST-P del semestre, 1 decimal)', () => {
-    const publicados = { '2022-A': 98.6, '2022-B': 100, '2023-A': 100, '2023-B': 98.6, '2024-A': 100 };
-    for (const [p, v] of Object.entries(publicados)) expect(Math.round(excel.idst_p_semestre_excel[p] * 1000) / 10).toBe(v);
+  it('el bloque sin valoraciones (2024-A, D10) deja el %IP sin definir, donde el libro daba #DIV/0!', () => {
+    const vacias = bloques.flatMap((b) => Object.values(b.caracteristicas)).filter((c) => c.ip_excel === '#DIV/0!');
+    expect(vacias.length).toBeGreaterThan(0);
+    for (const c of vacias) expect(metodoAcuerdo(c)).toMatchObject({ pct_ip: null, categoria: null });
   });
 });
 
@@ -221,28 +113,27 @@ describe('Resultado de un formulario (EE) para una unidad evaluada', () => {
     expect(c1.conteos).toEqual({ MA: 2, A: 1, I: 2, MI: 1, NA: 0 });
     expect(c1.pct_ip).toBeCloseTo((4 / (4 + 3.5)) * 100, 9);
     expect(r.caracteristicas.find((c) => c.caracteristica === 0)).toMatchObject({ cuenta_docente: false, sigla: 'GD' });
-    // Global del docente: variables 1.1, 1.2 y 2.1 (sin la 0.1).
-    expect(r.global.ip).toBe(1.5 * 3 + 2);
     expect(r.comentarios).toEqual(['Muy buen curso']);
   });
 
-  it('IDST-D por variable (Acuerdo, por defecto) y por característica (Excel) sin la característica 0', () => {
+  it('solo indicadores del Acuerdo: sin %IP global, sin método del Excel ni IDST-D por característica', () => {
     const r = resultadoFormulario(preguntas, respuestas);
-    // Variables: 1.1 = 100 % (GF), 1.2 = 0 % (GD), 2.1 = 100 % (GF) → 2/3.
-    expect(r.idst_d.por_variable).toEqual({ granularidad: 'variable', satisfactorias: 2, total: 3, valor: 2 / 3 });
-    // C1 = 53,3 % (T), C2 = 100 % (GF) → 1/2.
-    expect(r.idst_d.por_caracteristica).toEqual({ granularidad: 'caracteristica', satisfactorias: 1, total: 2, valor: 0.5 });
-    expect(() => idstD(r, 'otra')).toThrow(RangeError);
+    expect(r).not.toHaveProperty('global');
+    expect(r.caracteristicas[1]).not.toHaveProperty('excel');
+    expect(Object.keys(r.idst_d)).toEqual(['satisfactorias', 'total', 'valor']);
   });
 
-  it('cada característica trae el %IP del Excel como referencia, con su diferencia frente al oficial', () => {
+  it('IDST-D = calificaciones GF o F en cada variable / total, sin la característica 0', () => {
     const r = resultadoFormulario(preguntas, respuestas);
-    const c1 = r.caracteristicas.find((c) => c.caracteristica === 1);
-    // Ocurrencias: MA en 1 pregunta (1.1), A en 1 (1.1), I en 1 (1.2), MI en 1 (1.2) → IP 2,5; IN 2,5 → 50 %.
-    expect(c1.excel).toMatchObject({ ocurrencias: { MA: 1, A: 1, I: 1, MI: 1, NA: 0 }, pct_ip: 50, sigla: 'T' });
-    expect(c1.excel.diferencia).toBeCloseTo(50 - c1.pct_ip, 12);
-    // IDST-D de referencia (características con el método del Excel): C1 = T, C2 = GF → 1/2.
-    expect(r.idst_d.excel.valor).toBe(0.5);
+    // Variables: 1.1 = 100 % (GF), 1.2 = 0 % (GD), 2.1 = 100 % (GF) → 2/3.
+    expect(r.idst_d).toEqual({ satisfactorias: 2, total: 3, valor: 2 / 3 });
+    expect(idstD(r.variables)).toEqual(r.idst_d);
+  });
+
+  it('resumen estadístico de las variables del docente: promedio, desviación, mejor y peor', () => {
+    const r = resultadoFormulario(preguntas, respuestas);
+    expect(r.estadistica).toMatchObject({ n: 3, mejor: { etiqueta: '1.1', pct_ip: 100 }, peor: { etiqueta: '1.2', pct_ip: 0 } });
+    expect(r.estadistica.promedio).toBeCloseTo(200 / 3, 9);
   });
 
   it('Parágrafo 2: valoración extrema = todas las variables del docente MA (o MI)', () => {
@@ -251,40 +142,45 @@ describe('Resultado de un formulario (EE) para una unidad evaluada', () => {
     expect(valoracionExtrema({ 2: 'MA', 3: 'NA', 4: 'MA' }, [2, 3, 4])).toBeNull();
   });
 
-  it('Parágrafo 2: solo excluye si Coordinación lo activa y hay MÁS de 10 respuestas, e informa cuántas', () => {
+  it('Parágrafo 2: solo excluye si Coordinación lo activa y la PROMOCIÓN tiene más de 10 estudiantes', () => {
     const extrema = resp('A', 'MA', 'MA', 'MA');
     const normal = resp('A', 'A', 'MA', 'I');
-    const diez = [...Array(3).fill(extrema), ...Array(7).fill(normal)];
-    const once = [...diez, normal];
-    expect(filtrarExtremas(once, [2, 3, 4], { activa: false }).excluidas).toBe(0);
-    expect(filtrarExtremas(diez, [2, 3, 4], { activa: true }).excluidas).toBe(0);
+    const ocho = [...Array(3).fill(extrema), ...Array(5).fill(normal)];
+    // 8 respuestas de una promoción de 12 estudiantes: se excluye (lo que cuenta es la promoción).
+    expect(filtrarExtremas(ocho, [2, 3, 4], { activa: true, estudiantesPromocion: 12 })).toMatchObject({ excluidas: 3 });
+    expect(filtrarExtremas(ocho, [2, 3, 4], { activa: false, estudiantesPromocion: 12 }).excluidas).toBe(0);
+    // Promoción de 10 estudiantes: no supera el umbral.
+    expect(filtrarExtremas(ocho, [2, 3, 4], { activa: true, estudiantesPromocion: 10 }).excluidas).toBe(0);
+    // Sin el tamaño de la promoción, las respuestas de posgrado son la cota inferior (11 > 10).
+    const once = [...ocho, normal, normal, normal];
     expect(filtrarExtremas(once, [2, 3, 4], { activa: true })).toMatchObject({ excluidas: 3 });
-    const r = resultadoFormulario(preguntas, once, { excluirExtremas: true });
-    expect(r).toMatchObject({ respuestas: 8, excluidas: 3 });
+    expect(filtrarExtremas(once.map((r) => ({ ...r, poblacion: 'pregrado' })), [2, 3, 4], { activa: true }).excluidas).toBe(0);
   });
 });
 
-describe('Indicadores del programa (Art. 12, Parágrafo 1)', () => {
-  const docente = (...siglas) => ({
-    caracteristicas: siglas.map((s, i) => ({ caracteristica: i + 1, nombre: `C${i + 1}`, cuenta_docente: true, sigla: s, pct_ip: { GF: 90, F: 70, T: 50 }[s] })),
+describe('Indicadores de promoción y programa (Art. 12, Parágrafo 1)', () => {
+  const docente = (nombre, ...siglas) => ({
+    docente: nombre,
+    caracteristicas: siglas.map((s, i) => ({ caracteristica: i + 1, nombre: `C${i + 1}`, cuenta_docente: true, sigla: s, pct_ip: { GF: 90, F: 70, T: 50 }[s] ?? null })),
+    variables: siglas.map((s, i) => ({ codigo: `${i + 1}.1`, texto: `V${i + 1}`, caracteristica: i + 1, cuenta_docente: true, pct_ip: { GF: 90, F: 70, T: 50 }[s] ?? null })),
   });
 
   it('IDSC = docentes con GF o F en la característica / total de docentes', () => {
-    const r = idsc([docente('GF', 'T'), docente('F', 'GF'), docente('T', 'GF'), docente('GF', null)]);
+    const r = idsc([docente('a', 'GF', 'T'), docente('b', 'F', 'GF'), docente('c', 'T', 'GF'), docente('d', 'GF', null)]);
     expect(r).toEqual([
       { caracteristica: 1, nombre: 'C1', docentes: 4, satisfactorios: 3, valor: 0.75 },
       { caracteristica: 2, nombre: 'C2', docentes: 3, satisfactorios: 2, valor: 2 / 3 },
     ]);
   });
 
-  it('promedio del %IP por característica e IDST-P (promedio de IDST-D); meta del indicador 90 %', () => {
-    expect(promedioIpPorCaracteristica([docente('GF', 'T'), docente('F', 'GF')]).map((c) => c.promedio)).toEqual([80, 70]);
-    expect(idstP([1, 0.5, null])).toBe(0.75);
-    expect(idstP([])).toBeNull();
-    expect(META_PCT).toBe(90);
+  it('consolidado de calificaciones: promedio, desviación, mejor y peor docente por característica y por variable', () => {
+    const r = consolidadoCalificaciones([docente('Ana', 'GF', 'T'), docente('Beto', 'F', 'GF')]);
+    expect(r.caracteristicas[0]).toMatchObject({ caracteristica: 1, n: 2, promedio: 80, desviacion: 10, mejor: { etiqueta: 'Ana', pct_ip: 90 }, peor: { etiqueta: 'Beto', pct_ip: 70 } });
+    expect(r.caracteristicas[1]).toMatchObject({ promedio: 70, mejor: { etiqueta: 'Beto' }, peor: { etiqueta: 'Ana' } });
+    expect(r.variables.map((v) => [v.codigo, v.promedio])).toEqual([['1.1', 80], ['2.1', 70]]);
   });
 
-  it('las siglas del Excel coinciden con las categorías', () => {
+  it('las siglas coinciden con las categorías del Acuerdo', () => {
     expect(Object.values(SIGLA)).toEqual(['GF', 'F', 'T', 'D', 'GD']);
   });
 });

@@ -4,7 +4,8 @@ import GraficoBarras from '../../components/charts/GraficoBarras.jsx'
 import { CategoriaInsignia, COLOR_CATEGORIA, colorDePct, ETIQUETA_FORMULARIO, ip, LeyendaCategorias, proporcion, ejePct } from './comun.jsx'
 
 // Resultado de un docente en una promoción y semestre: EE, EC y AE POR SEPARADO (el Acuerdo 058 no define
-// cómo combinarlos). Cálculo oficial del Acuerdo 058 de 2022 y colores fijos por categoría de desempeño.
+// cómo combinarlos). Solo indicadores del Acuerdo 058 de 2022 (Art. 12): %IP por característica y variable,
+// IDST-D y resumen estadístico; colores fijos por categoría de desempeño.
 function Fuente({ tipo, r }) {
   const [verVariables, setVerVariables] = useState(false)
   if (!r) {
@@ -23,13 +24,13 @@ function Fuente({ tipo, r }) {
         <h4 className="m-0 font-display text-body-lg text-primary">{ETIQUETA_FORMULARIO[tipo]}</h4>
         <span className="text-body-sm text-on-surface-variant">
           {tipo === 'EE' ? `${r.respuestas} respuesta(s)${r.excluidas ? ` · ${r.excluidas} extrema(s) excluida(s)` : ''} · ` : ''}
-          Global: <CategoriaInsignia sigla={r.global.sigla} valor={r.global.pct_ip} />
+          IDST-D: <strong>{proporcion(r.idst_d.valor)}</strong> ({r.idst_d.satisfactorias}/{r.idst_d.total} variables con GF o F)
         </span>
       </div>
       <div className="tabla-scroll">
         <table className="text-body-sm">
           <thead>
-            <tr><th>Característica</th><th>Resultado (Acuerdo 058)</th><th className="num">MA</th><th className="num">A</th><th className="num">I</th><th className="num">MI</th><th className="num">NA</th></tr>
+            <tr><th>Característica</th><th>%IP (Acuerdo 058)</th><th className="num">MA</th><th className="num">A</th><th className="num">I</th><th className="num">MI</th><th className="num">NA</th></tr>
           </thead>
           <tbody>
             {caracteristicas.map((c) => (
@@ -43,11 +44,9 @@ function Fuente({ tipo, r }) {
         </table>
       </div>
       <dl className="m-0 grid gap-2 text-body-sm sm:grid-cols-3">
-        <div><dt className="text-on-surface-variant">IDST-D por variable (Acuerdo)</dt><dd className="m-0 font-semibold">{proporcion(r.idst_d.por_variable.valor)} <span className="font-normal text-on-surface-variant">({r.idst_d.por_variable.satisfactorias}/{r.idst_d.por_variable.total})</span></dd></div>
-        <div><dt className="text-on-surface-variant">IDST-D por característica</dt><dd className="m-0 font-semibold">{proporcion(r.idst_d.por_caracteristica.valor)} <span className="font-normal text-on-surface-variant">({r.idst_d.por_caracteristica.satisfactorias}/{r.idst_d.por_caracteristica.total})</span></dd></div>
         <div><dt className="text-on-surface-variant">Promedio y desviación (%IP por variable)</dt><dd className="m-0">{ip(r.estadistica.promedio)} ± {ip(r.estadistica.desviacion)}</dd></div>
-        <div><dt className="text-on-surface-variant">Mejor calificada</dt><dd className="m-0">{r.estadistica.mejor ? `${r.estadistica.mejor.codigo} (${ip(r.estadistica.mejor.pct_ip)})` : '—'}</dd></div>
-        <div><dt className="text-on-surface-variant">Peor calificada</dt><dd className="m-0">{r.estadistica.peor ? `${r.estadistica.peor.codigo} (${ip(r.estadistica.peor.pct_ip)})` : '—'}</dd></div>
+        <div><dt className="text-on-surface-variant">Mejor calificada</dt><dd className="m-0">{r.estadistica.mejor ? `${r.estadistica.mejor.etiqueta} (${ip(r.estadistica.mejor.pct_ip)})` : '—'}</dd></div>
+        <div><dt className="text-on-surface-variant">Peor calificada</dt><dd className="m-0">{r.estadistica.peor ? `${r.estadistica.peor.etiqueta} (${ip(r.estadistica.peor.pct_ip)})` : '—'}</dd></div>
       </dl>
       {otras.map((c) => (
         <p key={c.caracteristica} className="m-0 text-body-sm text-on-surface-variant">
@@ -60,7 +59,7 @@ function Fuente({ tipo, r }) {
       {verVariables && (
         <div className="tabla-scroll">
           <table className="text-body-sm">
-            <thead><tr><th>Variable</th><th className="num">MA</th><th className="num">A</th><th className="num">I</th><th className="num">MI</th><th className="num">NA</th><th>%IP oficial</th></tr></thead>
+            <thead><tr><th>Variable</th><th className="num">MA</th><th className="num">A</th><th className="num">I</th><th className="num">MI</th><th className="num">NA</th><th>%IP</th></tr></thead>
             <tbody>
               {r.variables.map((v) => (
                 <tr key={v.id_pregunta}>
@@ -90,10 +89,10 @@ export default function DetalleUnidad({ unidad }) {
   return (
     <div className="flex flex-col gap-space-md">
       {datos.length > 0 && (
-        <ChartCard titulo="%IP por característica (EE)" subtitulo="Cálculo oficial (Acuerdo 058 de 2022) · color según categoría de desempeño" altura="h-60"
-          tabla={{ columnas: [{ clave: 'caracteristica', titulo: 'Característica' }, { clave: 'nombre', titulo: 'Nombre' }, { clave: 'oficial', titulo: '%IP oficial', formato: ip }, { clave: 'categoria', titulo: 'Categoría' }], filas: datos }}>
+        <ChartCard titulo="%IP por característica (EE)" subtitulo="Acuerdo 058 de 2022 · color según categoría de desempeño" altura="h-60"
+          tabla={{ columnas: [{ clave: 'caracteristica', titulo: 'Característica' }, { clave: 'nombre', titulo: 'Nombre' }, { clave: 'oficial', titulo: '%IP', formato: ip }, { clave: 'categoria', titulo: 'Categoría' }], filas: datos }}>
           <GraficoBarras datos={datos} ejeX="caracteristica" dominio={[0, 100]} formato={ip} formatoEje={ejePct}
-            series={[{ clave: 'oficial', nombre: '%IP oficial (Acuerdo 058)', colorPorDato: (f) => COLOR_CATEGORIA[f.sigla] ?? colorDePct(f.oficial) }]} />
+            series={[{ clave: 'oficial', nombre: '%IP (Acuerdo 058)', colorPorDato: (f) => COLOR_CATEGORIA[f.sigla] ?? colorDePct(f.oficial) }]} />
         </ChartCard>
       )}
       {datos.length > 0 && <LeyendaCategorias />}

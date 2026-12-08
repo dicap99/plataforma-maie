@@ -81,7 +81,7 @@ function Configurar({ periodo, onClose, onGuardado }) {
           Cronograma de evaluación (Art. 10: al menos dos semanas antes de terminar el semestre). La recepción de respuestas solo opera entre las fechas definidas.
         </p>
         <Casilla campo="excluir_extremas" titulo="Excluir respuestas extremas (Parágrafo 2 del Art. 12)"
-          ayuda="Si un docente tiene más de 10 respuestas de estudiantes, se descartan las que califican todo MA o todo MI. El informe dice cuántas se excluyeron." />
+          ayuda="En las promociones de más de 10 estudiantes, se descartan las respuestas que califican al docente con todo MA o todo MI. El informe dice cuántas se excluyeron." />
         <ErrorApi error={error} />
         <div className="flex justify-end gap-2">
           <button type="button" className="btn btn-secundario" onClick={onClose}>Cancelar</button>

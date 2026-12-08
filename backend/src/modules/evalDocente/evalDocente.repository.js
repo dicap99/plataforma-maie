@@ -105,6 +105,15 @@ const respuestas = async ({ periodo: p = null, idDocente = null, tipos = null } 
     GROUP BY r.id_respuesta
     ORDER BY r.periodo, r.tipo_formulario, r.id_docente, r.id_cohorte, md5(r.id_respuesta::text)`, [p, idDocente, tipos])).rows;
 
+// Estudiantes de cada promoción (Parágrafo 2 del Art. 12): los registrados no retirados; si la promoción
+// aún no tiene estudiantes registrados, los matriculados que reporta el libro (cohortes.matriculados).
+const estudiantesPorPromocion = async () =>
+  Object.fromEntries((await db.query(`
+    SELECT h.id_cohorte, COALESCE(NULLIF(COUNT(ce.id_estudiante) FILTER (WHERE ce.estado <> 'retirado'), 0), h.matriculados) AS n
+    FROM cohortes h
+    LEFT JOIN cohorte_estudiantes ce ON ce.id_cohorte = h.id_cohorte
+    GROUP BY h.id_cohorte, h.matriculados`)).rows.filter((r) => r.n !== null).map((r) => [r.id_cohorte, Number(r.n)]));
+
 // Datos de docentes y promociones que aparecen en respuestas (para unidades sin oferta vigente).
 const unidadesConRespuestas = async ({ periodo: p = null, idDocente = null } = {}) =>
   (await db.query(`
@@ -218,6 +227,6 @@ const perfilDocente = async (idDocente) =>
 module.exports = {
   periodo, periodos, semestresConOfertas, guardarPeriodo,
   ofertas, inscripcionesPosgrado, inscripcionesPregrado, docentePropio,
-  preguntas, preguntasDelPeriodo, respuestas, unidadesConRespuestas, constanciasDe, ecAeHechas, avance,
+  preguntas, preguntasDelPeriodo, respuestas, unidadesConRespuestas, estudiantesPorPromocion, constanciasDe, ecAeHechas, avance,
   guardarEE, barajarEE, guardarNominal, nominal, tieneRespuestas, perfilDocente,
 };

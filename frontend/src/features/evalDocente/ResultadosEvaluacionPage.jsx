@@ -7,15 +7,18 @@ import Modal from '../../components/common/Modal.jsx'
 import ChartCard from '../../components/charts/ChartCard.jsx'
 import GraficoBarras from '../../components/charts/GraficoBarras.jsx'
 import GraficoLineas from '../../components/charts/GraficoLineas.jsx'
-import TarjetaKpi, { BarraProgreso, Insignia } from '../admin/panel/TarjetaKpi.jsx'
+import TarjetaKpi, { Insignia } from '../admin/panel/TarjetaKpi.jsx'
 import DetalleUnidad from './DetalleUnidad.jsx'
 import {
   CategoriaInsignia, COLOR_CATEGORIA, colorDePct, Encabezado, ETIQUETA_POBLACION, ip, LeyendaCategorias, proporcion, Seccion, ejePct,
 } from './comun.jsx'
 
-// Resultados de la evaluación docente (RF-EVAL-02 a 04): consolidado oficial según el Acuerdo 058 de 2022.
+// Resultados de la evaluación docente (RF-EVAL-02 a 04): consolidado según el Acuerdo 058 de 2022, solo con
+// sus indicadores (decisión del usuario, 2026-12-08): %IP por característica y variable, IDST-D por docente,
+// IDSC-Prom / IDSC-Prog y resumen estadístico (promedio, desviación, mejor y peor) en cada nivel (Art. 12).
 // EE, EC y AE se reportan por separado (el Acuerdo no define ponderación entre fuentes).
 const pct100 = (v) => (v === null || v === undefined ? null : v * 100)
+const extremo = (x) => (x ? `${x.etiqueta} (${ip(x.pct_ip)})` : '—')
 
 function Selector({ etiqueta, valor, onChange, opciones }) {
   return (
@@ -29,20 +32,51 @@ function Selector({ etiqueta, valor, onChange, opciones }) {
   )
 }
 
+// Art. 12: calificaciones de cada variable consolidadas en la promoción o el programa (plegable).
+function TablaVariables({ variables }) {
+  const [ver, setVer] = useState(false)
+  if (!variables?.length) return null
+  return (
+    <div className="flex flex-col gap-2">
+      <button type="button" className="self-start text-body-sm font-semibold text-secondary" onClick={() => setVer((v) => !v)} aria-expanded={ver}>
+        {ver ? 'Ocultar' : 'Ver'} calificaciones por variable
+      </button>
+      {ver && (
+        <div className="tabla-scroll">
+          <table className="text-body-sm">
+            <thead><tr><th>Variable</th><th className="num">Docentes</th><th className="num">Promedio %IP</th><th className="num">Desviación</th><th>Mejor</th><th>Peor</th></tr></thead>
+            <tbody>
+              {variables.map((v) => (
+                <tr key={v.codigo}>
+                  <td><strong>{v.codigo}</strong> {v.texto}</td>
+                  <td className="num">{v.n}</td>
+                  <td className="num">{ip(v.promedio)}</td>
+                  <td className="num">{ip(v.desviacion)}</td>
+                  <td>{extremo(v.mejor)}</td>
+                  <td>{extremo(v.peor)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function GraficoPromocion({ cohorte, unidades, caracteristicas }) {
-  const [metrica, setMetrica] = useState('global')
+  const [metrica, setMetrica] = useState('idst')
   const conEE = unidades.filter((u) => u.ee)
   if (!conEE.length) return null
+  const esIdst = metrica === 'idst'
   const filas = conEE.map((u) => {
-    if (metrica === 'global') {
-      return { docente: u.docente, valor: u.ee.global?.pct_ip ?? null, sigla: u.ee.global?.sigla }
-    }
+    if (esIdst) return { docente: u.docente, valor: pct100(u.ee.idst_d.valor), sigla: null }
     const c = u.ee.caracteristicas.find((x) => String(x.caracteristica) === metrica)
     return { docente: u.docente, valor: c?.pct_ip ?? null, sigla: c?.sigla }
   })
-  const tituloMetrica = metrica === 'global'
-    ? 'Global (EE)'
-    : `C${metrica}. ${caracteristicas.find((x) => String(x.caracteristica) === metrica)?.nombre ?? ''}`
+  const tituloMetrica = esIdst
+    ? 'IDST-D (variables con GF o F)'
+    : `%IP C${metrica}. ${caracteristicas.find((x) => String(x.caracteristica) === metrica)?.nombre ?? ''}`
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -50,18 +84,21 @@ function GraficoPromocion({ cohorte, unidades, caracteristicas }) {
         <select aria-label={`Métrica por docente Promoción ${cohorte}`}
           className="rounded-lg border border-outline-variant bg-surface-container-lowest px-2.5 py-1 text-body-sm text-on-surface"
           value={metrica} onChange={(e) => setMetrica(e.target.value)}>
-          <option value="global">%IP global (EE)</option>
-          {caracteristicas.map((c) => <option key={c.caracteristica} value={String(c.caracteristica)}>C{c.caracteristica}. {c.nombre}</option>)}
+          <option value="idst">IDST-D por docente</option>
+          {caracteristicas.map((c) => <option key={c.caracteristica} value={String(c.caracteristica)}>%IP C{c.caracteristica}. {c.nombre}</option>)}
         </select>
       </div>
-      <ChartCard titulo={`%IP oficial por docente · Promoción ${cohorte}`} subtitulo={`${tituloMetrica} · color fijo por categoría de desempeño`} altura="h-72"
-        tabla={{ columnas: [{ clave: 'docente', titulo: 'Docente' }, { clave: 'valor', titulo: '%IP oficial', formato: ip }, { clave: 'sigla', titulo: 'Categoría' }], filas }}>
+      <ChartCard titulo={`${esIdst ? 'IDST-D' : '%IP'} por docente · Promoción ${cohorte}`} subtitulo={esIdst ? tituloMetrica : `${tituloMetrica} · color fijo por categoría de desempeño`} altura="h-72"
+        tabla={{ columnas: [{ clave: 'docente', titulo: 'Docente' }, { clave: 'valor', titulo: esIdst ? 'IDST-D' : '%IP', formato: ip }, ...(esIdst ? [] : [{ clave: 'sigla', titulo: 'Categoría' }])], filas }}>
         <GraficoBarras datos={filas} ejeX="docente" dominio={[0, 100]} formato={ip} formatoEje={ejePct}
-          series={[{ clave: 'valor', nombre: `%IP (${tituloMetrica})`, colorPorDato: (f) => COLOR_CATEGORIA[f.sigla] ?? colorDePct(f.valor) }]} />
+          series={[{ clave: 'valor', nombre: tituloMetrica, ...(esIdst ? { color: '#040039' } : { colorPorDato: (f) => COLOR_CATEGORIA[f.sigla] ?? colorDePct(f.valor) }) }]} />
       </ChartCard>
     </div>
   )
 }
+
+// Celda de EC o AE: IDST-D de la fuente (el Acuerdo no define un %IP global).
+const celdaFuente = (r) => (r ? <span title={r.caracteristicas.filter((c) => c.cuenta_docente).map((c) => `C${c.caracteristica} ${c.sigla ?? '—'}`).join(' · ')}>{proporcion(r.idst_d.valor)}</span> : 'Pendiente')
 
 export default function ResultadosEvaluacionPage() {
   const periodos = useApi(evalApi.listarPeriodos)
@@ -81,21 +118,29 @@ export default function ResultadosEvaluacionPage() {
   const visibles = cohorte ? promociones.filter((p) => String(p.id_cohorte) === cohorte) : promociones
   const caracteristicas = d?.programa.idsc ?? []
 
-  const idsc = useMemo(() => caracteristicas.map((c) => ({
-    caracteristica: `C${c.caracteristica}`, nombre: c.nombre, idsc: pct100(c.valor),
-    promedio: d.programa.promedio_ip.find((x) => x.caracteristica === c.caracteristica)?.promedio ?? null,
-  })), [caracteristicas, d])
+  // Programa: IDSC-Prog y resumen estadístico por característica (Art. 12).
+  const programa = useMemo(() => caracteristicas.map((c) => {
+    const r = d.programa.caracteristicas.find((x) => x.caracteristica === c.caracteristica)
+    return {
+      caracteristica: `C${c.caracteristica}`, nombre: c.nombre, idsc: pct100(c.valor), docentes: `${c.satisfactorios}/${c.docentes}`,
+      promedio: r?.promedio ?? null, desviacion: r?.desviacion ?? null, mejor: extremo(r?.mejor), peor: extremo(r?.peor),
+    }
+  }), [caracteristicas, d])
 
+  // Variación histórica del programa: IDSC-Prog y promedio del %IP de cada característica por semestre.
   const historico = (d?.historico ?? []).map((h) => ({
-    periodo: h.periodo, variable: pct100(h.idst_p.por_variable), caracteristica: pct100(h.idst_p.por_caracteristica),
-    ...Object.fromEntries(h.promedio_ip.map((c) => [`c${c.caracteristica}`, c.promedio])),
+    periodo: h.periodo,
+    ...Object.fromEntries(h.idsc.map((c) => [`i${c.caracteristica}`, pct100(c.valor)])),
+    ...Object.fromEntries(h.caracteristicas.map((c) => [`p${c.caracteristica}`, c.promedio])),
   }))
+  const seriesHistorico = (prefijo) => caracteristicas.map((c) => ({ clave: `${prefijo}${c.caracteristica}`, nombre: `C${c.caracteristica}. ${c.nombre}` }))
+  const columnasHistorico = (prefijo) => [{ clave: 'periodo', titulo: 'Semestre' }, ...caracteristicas.map((c) => ({ clave: `${prefijo}${c.caracteristica}`, titulo: `C${c.caracteristica}`, formato: ip }))]
 
   return (
     <div className="flex min-w-0 flex-col gap-space-lg">
       <Encabezado icono="insights" titulo="Resultados de desempeño docente">
-        Consolidado oficial del semestre por docente, promoción y programa (Art. 12 del Acuerdo 058 de 2022), con su variación histórica.
-        Las fuentes EE, EC y AE se presentan por separado (el Acuerdo no define ponderación entre fuentes).
+        Consolidado del semestre por docente, promoción y programa con los indicadores del Acuerdo 058 de 2022 (Art. 12): %IP por
+        característica y variable, IDST-D, IDSC-Prom, IDSC-Prog y su resumen estadístico. Las fuentes EE, EC y AE se presentan por separado.
       </Encabezado>
 
       <Seccion>
@@ -122,54 +167,57 @@ export default function ResultadosEvaluacionPage() {
       {res.cargando && periodo ? <Cargando /> : d && (
         <>
           <div className="grid gap-space-md sm:grid-cols-2 xl:grid-cols-3">
-            <TarjetaKpi etiqueta="Docentes evaluados (EE)" valor={d.programa.docentes} icono="groups">
-              <Insignia>{d.programa.respuestas_ee} respuestas{d.programa.excluidas ? ` · ${d.programa.excluidas} extremas excluidas` : ''}</Insignia>
+            <TarjetaKpi etiqueta="Docentes evaluados (EE)" valor={d.programa.docentes} icono="groups" destacado />
+            <TarjetaKpi etiqueta="Respuestas de estudiantes" valor={d.programa.respuestas_ee} icono="how_to_reg">
+              {d.configuracion.excluir_extremas && <Insignia>{d.programa.excluidas} extremas excluidas (Parágrafo 2)</Insignia>}
             </TarjetaKpi>
-            <TarjetaKpi etiqueta="IDST-P por variable (Acuerdo 058)" valor={proporcion(d.programa.idst_p.por_variable)} icono="verified" destacado>
-              <BarraProgreso fraccion={d.programa.idst_p.por_variable} />
-              <p className="m-0 mt-1 text-body-sm text-on-surface-variant">Meta: {d.configuracion.meta_pct} % de calificaciones GF o F</p>
-            </TarjetaKpi>
-            <TarjetaKpi etiqueta="IDST-P por característica" valor={proporcion(d.programa.idst_p.por_caracteristica)} icono="category">
-              <BarraProgreso fraccion={d.programa.idst_p.por_caracteristica} />
-            </TarjetaKpi>
+            <TarjetaKpi etiqueta="Promociones evaluadas" valor={promociones.length} icono="school" />
           </div>
 
           <Seccion>
             <LeyendaCategorias />
           </Seccion>
 
+          <ChartCard titulo="Resultados consolidados del programa por característica"
+            subtitulo="IDSC-Prog = docentes con GF o F / docentes evaluados (Art. 12, Parágrafo 1); promedio del %IP de los docentes coloreado según su categoría"
+            tabla={{ columnas: [{ clave: 'caracteristica', titulo: 'Característica' }, { clave: 'nombre', titulo: 'Nombre' }, { clave: 'idsc', titulo: 'IDSC-Prog', formato: ip }, { clave: 'docentes', titulo: 'Con GF o F' }, { clave: 'promedio', titulo: 'Promedio %IP', formato: ip }, { clave: 'desviacion', titulo: 'Desviación', formato: ip }, { clave: 'mejor', titulo: 'Mejor' }, { clave: 'peor', titulo: 'Peor' }], filas: programa }}>
+            <GraficoBarras datos={programa} ejeX="caracteristica" dominio={[0, 100]} formato={ip} formatoEje={ejePct}
+              series={[
+                { clave: 'idsc', nombre: 'IDSC-Prog', color: '#040039' },
+                { clave: 'promedio', nombre: 'Promedio %IP (por categoría)', colorPorDato: (f) => colorDePct(f.promedio) },
+              ]} />
+          </ChartCard>
+          <Seccion>
+            <TablaVariables variables={d.programa.variables} />
+          </Seccion>
+
           <div className="grid gap-space-md xl:grid-cols-2 [&>*]:min-w-0">
-            <ChartCard titulo="Indicadores por característica del programa"
-              subtitulo="IDSC-Prog = docentes con GF o F / evaluados; Promedio %IP coloreado según categoría de desempeño"
-              tabla={{ columnas: [{ clave: 'caracteristica', titulo: 'Característica' }, { clave: 'nombre', titulo: 'Nombre' }, { clave: 'idsc', titulo: 'IDSC-Prog', formato: ip }, { clave: 'promedio', titulo: 'Promedio %IP oficial', formato: ip }], filas: idsc }}>
-              <GraficoBarras datos={idsc} ejeX="caracteristica" dominio={[0, 100]} formato={ip} formatoEje={ejePct} referencia={{ valor: d.configuracion.meta_pct, etiqueta: `Meta ${d.configuracion.meta_pct} %` }}
-                series={[
-                  { clave: 'idsc', nombre: 'IDSC-Prog (Acuerdo 058)', color: '#040039' },
-                  { clave: 'promedio', nombre: 'Promedio %IP oficial (por categoría)', colorPorDato: (f) => colorDePct(f.promedio) },
-                ]} />
+            <ChartCard titulo="Variación histórica del IDSC-Prog" subtitulo="Docentes con GF o F en cada característica, por semestre"
+              tabla={{ columnas: columnasHistorico('i'), filas: historico }}>
+              <GraficoLineas datos={historico} ejeX="periodo" dominio={[0, 100]} formato={ip} formatoEje={ejePct} series={seriesHistorico('i')} />
             </ChartCard>
-            <ChartCard titulo="Variación histórica del IDST-P" subtitulo="Semestres con respuestas; el del semestre es el promedio de sus promociones"
-              tabla={{ columnas: [{ clave: 'periodo', titulo: 'Semestre' }, { clave: 'variable', titulo: 'Por variable', formato: ip }, { clave: 'caracteristica', titulo: 'Por característica', formato: ip }], filas: historico }}>
-              <GraficoLineas datos={historico} ejeX="periodo" dominio={[0, 100]} formato={ip} formatoEje={ejePct} referencia={{ valor: d.configuracion.meta_pct, etiqueta: 'Meta' }}
-                series={[{ clave: 'variable', nombre: 'IDST-P por variable (Acuerdo 058)', color: '#040039' }, { clave: 'caracteristica', nombre: 'IDST-P por característica', color: '#2a78d6' }]} />
+            <ChartCard titulo="Variación histórica del promedio del %IP" subtitulo="Promedio del %IP de los docentes en cada característica, por semestre"
+              tabla={{ columnas: columnasHistorico('p'), filas: historico }}>
+              <GraficoLineas datos={historico} ejeX="periodo" dominio={[0, 100]} formato={ip} formatoEje={ejePct} series={seriesHistorico('p')} />
             </ChartCard>
           </div>
-          <ChartCard titulo="Promedio del %IP oficial por característica, por semestre" subtitulo="Variación histórica de cada característica (C1–C6) en el programa"
-            tabla={{ columnas: [{ clave: 'periodo', titulo: 'Semestre' }, ...caracteristicas.map((c) => ({ clave: `c${c.caracteristica}`, titulo: `C${c.caracteristica}`, formato: ip }))], filas: historico }}>
-            <GraficoLineas datos={historico} ejeX="periodo" dominio={[0, 100]} formato={ip} formatoEje={ejePct}
-              series={caracteristicas.map((c) => ({ clave: `c${c.caracteristica}`, nombre: `C${c.caracteristica}. ${c.nombre}` }))} />
-          </ChartCard>
 
           {visibles.map((p) => {
             const unidades = d.unidades.filter((u) => u.id_cohorte === p.id_cohorte && (u.ee || u.ec || u.ae))
             const ks = p.idsc.map((c) => c.caracteristica)
+            const resumen = (k) => p.caracteristicas.find((c) => c.caracteristica === k)
+            const filaResumen = (titulo, fn) => (
+              <tr className="texto-suave">
+                <td>{titulo}</td><td />
+                {ks.map((k) => <td key={k}>{resumen(k) ? fn(resumen(k)) : '—'}</td>)}
+                <td colSpan={4} />
+              </tr>
+            )
             return (
               <Seccion key={p.id_cohorte}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h2 className="m-0 font-display text-headline-sm text-primary">Promoción {p.cohorte}</h2>
-                  <span className="text-body-sm text-on-surface-variant">
-                    IDST-P: {proporcion(p.idst_p.por_variable)} por variable · {proporcion(p.idst_p.por_caracteristica)} por característica
-                  </span>
+                  <span className="text-body-sm text-on-surface-variant">{p.docentes} docente(s) evaluados</span>
                 </div>
                 <LeyendaCategorias />
                 <div className="tabla-scroll">
@@ -178,8 +226,7 @@ export default function ResultadosEvaluacionPage() {
                       <tr>
                         <th>Docente</th><th className="num">EE</th>
                         {ks.map((k) => <th key={k}>C{k}</th>)}
-                        <th className="num">IDST-D variable</th><th className="num">IDST-D caract.</th>
-                        <th>EC</th><th>AE</th><th><span className="sr-only">Detalle</span></th>
+                        <th className="num">IDST-D</th><th className="num">EC (IDST-D)</th><th className="num">AE (IDST-D)</th><th><span className="sr-only">Detalle</span></th>
                       </tr>
                     </thead>
                     <tbody>
@@ -191,32 +238,32 @@ export default function ResultadosEvaluacionPage() {
                             const c = u.ee?.caracteristicas.find((x) => x.caracteristica === k)
                             return <td key={k}>{c ? <CategoriaInsignia sigla={c.sigla} valor={c.pct_ip} compacta /> : '—'}</td>
                           })}
-                          <td className="num">{proporcion(u.ee?.idst_d.por_variable.valor)}</td>
-                          <td className="num">{proporcion(u.ee?.idst_d.por_caracteristica.valor)}</td>
-                          <td>{u.ec ? <CategoriaInsignia sigla={u.ec.global.sigla} valor={u.ec.global.pct_ip} compacta /> : 'Pendiente'}</td>
-                          <td>{u.ae ? <CategoriaInsignia sigla={u.ae.global.sigla} valor={u.ae.global.pct_ip} compacta /> : 'Pendiente'}</td>
+                          <td className="num">{u.ee ? <span title={`${u.ee.idst_d.satisfactorias} de ${u.ee.idst_d.total} variables con GF o F`}>{proporcion(u.ee.idst_d.valor)}</span> : '—'}</td>
+                          <td className="num">{celdaFuente(u.ec)}</td>
+                          <td className="num">{celdaFuente(u.ae)}</td>
                           <td className="acciones"><button type="button" className="btn btn-secundario" onClick={() => setDetalle({ ...u, periodo })}>Detalle</button></td>
                         </tr>
                       ))}
                       <tr className="font-semibold">
                         <td>IDSC-Prom (Acuerdo)</td><td />
                         {ks.map((k) => <td key={k}>{proporcion(p.idsc.find((c) => c.caracteristica === k)?.valor)}</td>)}
-                        <td colSpan={5} />
+                        <td colSpan={4} />
                       </tr>
-                      <tr className="texto-suave">
-                        <td>Promedio %IP oficial</td><td />
-                        {ks.map((k) => <td key={k}>{ip(p.promedio_ip.find((c) => c.caracteristica === k)?.promedio)}</td>)}
-                        <td colSpan={5} />
-                      </tr>
+                      {filaResumen('Promedio %IP', (r) => ip(r.promedio))}
+                      {filaResumen('Desviación', (r) => ip(r.desviacion))}
+                      {filaResumen('Mejor %IP', (r) => ip(r.mejor?.pct_ip))}
+                      {filaResumen('Peor %IP', (r) => ip(r.peor?.pct_ip))}
                     </tbody>
                   </table>
                 </div>
+                <TablaVariables variables={p.variables} />
                 <GraficoPromocion cohorte={p.cohorte} unidades={unidades} caracteristicas={p.idsc} />
               </Seccion>
             )
           })}
         </>
       )}
+
 
       {detalle && (
         <Modal titulo={`${detalle.docente} · Promoción ${detalle.cohorte} · ${detalle.periodo}`} onClose={() => setDetalle(null)} ancho={980}>

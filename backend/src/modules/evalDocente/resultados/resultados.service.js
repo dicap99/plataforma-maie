@@ -18,13 +18,14 @@ const unidadesDe = (ofertas, extra) => {
 };
 
 const consolidadoPeriodo = async (config, poblacion = 'todas') => {
-  const [ofertas, extra, preguntas, respuestas] = await Promise.all([
+  const [ofertas, extra, preguntas, respuestas, estudiantesPromocion] = await Promise.all([
     repository.ofertas(config.periodo),
     repository.unidadesConRespuestas({ periodo: config.periodo }),
     repository.preguntasDelPeriodo(config.periodo),
     repository.respuestas({ periodo: config.periodo }),
+    repository.estudiantesPorPromocion(),
   ]);
-  return consolidar({ preguntas, unidades: unidadesDe(ofertas, extra), respuestas, config, poblacion });
+  return consolidar({ preguntas, unidades: unidadesDe(ofertas, extra), respuestas, config, poblacion, estudiantesPromocion });
 };
 
 const periodoOError = async (periodo) => {
@@ -39,7 +40,9 @@ const historico = async (poblacion, { soloPublicados = false } = {}) => {
   const puntos = await Promise.all(configs.map(async (config) => {
     const c = await consolidadoPeriodo(config, poblacion);
     if (!c.programa.respuestas_ee) return null;
-    return { periodo: config.periodo, publicado: config.publicado, promociones: c.promociones.length, ...c.programa };
+    // Variación histórica (Art. 12): IDSC-Prog y resumen por característica del programa en cada semestre.
+    const { variables, ...programa } = c.programa;
+    return { periodo: config.periodo, publicado: config.publicado, promociones: c.promociones.length, ...programa };
   }));
   return puntos.filter(Boolean);
 };

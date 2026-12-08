@@ -1,7 +1,7 @@
 // Consolidado de un semestre (RF-EVAL-04) de punta a punta con datos reales: se reconstruyen respuestas
 // individuales de la hoja 2024-A del Excel de Coordinación (mismas frecuencias por pregunta que los
-// porcentajes de Google Forms) y el consolidado debe reproducir las celdas del libro con el método del
-// Excel (referencia) y el %IP del Acuerdo (oficial).
+// porcentajes de Google Forms) y el consolidado debe dar el %IP del Acuerdo y sus indicadores (el método
+// COUNTIF del libro ya no se calcula: decisión del 2026-12-08).
 // El fixture tiene resultados REALES de la evaluación docente: no se versiona (el repositorio es público).
 // Se genera en el equipo de Coordinación desde el libro; sin él, estas pruebas se omiten con aviso.
 const fs = require('fs');
@@ -59,52 +59,73 @@ const respuestas = [];
 });
 const r = hoja ? consolidar({ preguntas, unidades, respuestas }) : null;
 
-conExcel('Consolidado 2024-A reconstruido desde el Excel de Coordinación', () => {
-  it('por unidad: %IP del método del Excel = celda «Indicador IP»; oficial = Acuerdo sobre los porcentajes', () => {
+conExcel('Consolidado 2024-A reconstruido desde el Excel de Coordinación (solo indicadores del Acuerdo)', () => {
+  it('por unidad: %IP de cada característica = fórmula del Acuerdo sobre los porcentajes del libro; sin método Excel', () => {
     for (const u of r.unidades) {
       const bloque = hoja.docentes.find((d) => d.codigo === u.id_docente);
       for (const c of u.ee.caracteristicas) {
         const datos = bloque.caracteristicas[String(c.caracteristica)];
-        expect(c.excel.pct_ip).toBeCloseTo(datos.ip_excel, 9);
-        expect(c.excel.categoria).toBe(datos.categoria_excel);
         expect(c.pct_ip).toBeCloseTo(indicadores(sumarConteos(datos.preguntas)).pct_ip, 1);
+        expect(c).not.toHaveProperty('excel');
       }
+      expect(u.ee).not.toHaveProperty('global');
     }
   });
 
-  it('IDST-D por característica con el método del Excel = columna IDST-D; IDST-P = celda de cada promoción y del semestre', () => {
-    for (const u of r.unidades) {
-      const fila = hoja.resumenes.flatMap((x) => x.docentes).find((d) => d.codigo === u.id_docente);
-      expect(u.ee.idst_d.excel.valor).toBeCloseTo(fila.idst_d_excel, 12);
-    }
-    r.promociones.forEach((p, i) => expect(p.referencia_excel.idst_p).toBeCloseTo(hoja.resumenes[i].idst_p_excel, 12));
-    expect(r.programa.referencia_excel.idst_p).toBeCloseTo(excel.idst_p_semestre_excel['2024-A'], 12);
-  });
-
-  it('promedio del %IP por característica (referencia) = hoja IDST-P, columna 2024-A', () => {
-    for (const c of r.programa.referencia_excel.promedio_ip) {
-      expect(c.promedio).toBeCloseTo(excel.promedio_caracteristica_excel[`C${c.caracteristica}`]['2024-A'], 9);
-    }
-    expect(r.programa.referencia_excel.promedio_ip.map((c) => c.caracteristica)).toEqual([1, 2, 3, 4, 5, 6]);
-  });
-
-  it('oficial: IDST-D por variable y por característica, IDSC-Prom e IDSC-Prog del Acuerdo', () => {
-    for (const u of r.unidades) {
-      expect(u.ee.idst_d.por_variable.total).toBeGreaterThanOrEqual(26); // 30 variables − 4 de la característica 0
-      expect(u.ee.idst_d.por_caracteristica.total).toBe(6);
-    }
+  it('IDST-D por variable (26 variables del docente), IDSC-Prom e IDSC-Prog del Acuerdo', () => {
+    for (const u of r.unidades) expect(u.ee.idst_d.total).toBeGreaterThanOrEqual(26); // 30 variables − 4 de la característica 0
     expect(r.promociones.map((p) => p.docentes)).toEqual([3, 6]);
     for (const p of r.promociones) {
       expect(p.idsc.map((c) => c.docentes)).toEqual(Array(6).fill(p.docentes));
+      expect(p).not.toHaveProperty('idst_p');
+      expect(p).not.toHaveProperty('referencia_excel');
     }
     // Programa: 9 docentes distintos; ninguno tiene categorías bajo Fortaleza en 2024-A → IDSC-Prog = 1.
     expect(r.programa.docentes).toBe(9);
     expect(r.programa.idsc.every((c) => c.valor === 1)).toBe(true);
   });
 
+  it('resumen estadístico por promoción y programa: por característica (C1–C6) y por variable (26)', () => {
+    for (const g of [...r.promociones, r.programa]) {
+      expect(g.caracteristicas.map((c) => c.caracteristica)).toEqual([1, 2, 3, 4, 5, 6]);
+      expect(g.variables).toHaveLength(26);
+      for (const c of g.caracteristicas) {
+        expect(c.peor.pct_ip).toBeLessThanOrEqual(c.promedio);
+        expect(c.mejor.pct_ip).toBeGreaterThanOrEqual(c.promedio);
+        expect(c.desviacion).toBeGreaterThanOrEqual(0);
+      }
+    }
+    expect(r.programa.caracteristicas[0].n).toBe(9);
+  });
+
   it('filtro de población (separados o unidos): pregrado sin respuestas deja el consolidado vacío', () => {
     const soloPregrado = consolidar({ preguntas, unidades, respuestas, poblacion: 'pregrado' });
     expect(soloPregrado.programa.respuestas_ee).toBe(0);
     expect(soloPregrado.unidades.every((u) => u.ee === null)).toBe(true);
+  });
+});
+
+describe('Parágrafo 2 en el consolidado: depende del tamaño de la promoción', () => {
+  const pq = [
+    { id_pregunta: 1, tipo_formulario: 'EE', caracteristica: 1, nombre_caracteristica: 'C1', codigo: '1.1', orden: 1 },
+    { id_pregunta: 2, tipo_formulario: 'EE', caracteristica: 1, nombre_caracteristica: 'C1', codigo: '1.2', orden: 2 },
+  ];
+  const us = [{ id_docente: 'd', docente: 'D', id_cohorte: 7, cohorte: 'VII', cohorte_inicio: '2026-A' }];
+  const rs = [
+    ...Array(2).fill({ items: { 1: 'MA', 2: 'MA' } }), ...Array(4).fill({ items: { 1: 'A', 2: 'I' } }),
+  ].map((x) => ({ ...x, tipo_formulario: 'EE', id_docente: 'd', id_cohorte: 7, poblacion: 'posgrado' }));
+  const config = { excluir_extremas: true };
+
+  it('promoción de 12 estudiantes (6 responden): se excluyen las 2 extremas en todos los niveles', () => {
+    const c = consolidar({ preguntas: pq, unidades: us, respuestas: rs, config, estudiantesPromocion: { 7: 12 } });
+    expect(c.unidades[0].ee).toMatchObject({ respuestas: 4, excluidas: 2 });
+    expect(c.unidades[0].estudiantes_promocion).toBe(12);
+    expect(c.programa.excluidas).toBe(2);
+    expect(c.programa.caracteristicas[0].promedio).toBe(50); // solo A e I
+  });
+
+  it('promoción de 8 estudiantes: no se excluye nada', () => {
+    const c = consolidar({ preguntas: pq, unidades: us, respuestas: rs, config, estudiantesPromocion: { 7: 8 } });
+    expect(c.unidades[0].ee).toMatchObject({ respuestas: 6, excluidas: 0 });
   });
 });

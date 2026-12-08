@@ -1,46 +1,28 @@
 // RF-EVAL-02 a RF-EVAL-04 — Consolidado de un semestre (función pura): resultados por unidad evaluada
-// (docente en una promoción), por promoción y del programa, como el informe del Art. 12.
-// Decisiones del usuario (2026-11-16): EE, EC y AE por separado (sin pesos ni resultado combinado);
-// %IP oficial del Acuerdo con el del Excel como referencia; IDST-D por variable y por característica;
-// IDSC del Acuerdo con el promedio del %IP y el IDST-P del Excel como referencia.
+// (docente en una promoción), por promoción y del programa, como el informe del Art. 12 del Acuerdo 058.
+// Solo indicadores del Acuerdo (decisión del usuario, 2026-12-08): %IP por variable y característica,
+// IDST-D por docente, IDSC-Prom e IDSC-Prog, y el resumen estadístico de las calificaciones en cada nivel.
+// EE, EC y AE por separado (sin pesos ni resultado combinado).
 const {
-  resultadoFormulario, idsc, promedioIpPorCaracteristica, idstP, META_PCT,
+  resultadoFormulario, idsc, consolidadoCalificaciones, filtrarExtremas, cuentaParaDocente,
 } = require('../acuerdo058');
 
 const POBLACION_FILTRO = ['todas', 'posgrado', 'pregrado'];
 const comparar = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const clave = (idDocente, idCohorte) => `${idDocente}|${idCohorte}`;
 
-// Características con el %IP del método del Excel en lugar del oficial (para la referencia histórica).
-const comoExcel = (caracteristicas) => caracteristicas.map((c) => ({ ...c, pct_ip: c.excel.pct_ip, sigla: c.excel.sigla }));
-
-// Promedio de varios promedios por característica (hoja IDST-P del Excel: promedio de las promociones).
-const promedioDePromedios = (listas) => promedioIpPorCaracteristica(listas.map((l) => ({
-  caracteristicas: l.map((c) => ({ ...c, cuenta_docente: true, pct_ip: c.promedio })),
-}))).map(({ docentes, ...c }) => ({ ...c, promociones: docentes }));
-
-// Resumen de un conjunto de unidades con EE (una promoción).
-const resumenDe = (us) => ({
-  docentes: us.length,
-  idst_p: {
-    por_variable: idstP(us.map((u) => u.ee.idst_d.por_variable.valor)),
-    por_caracteristica: idstP(us.map((u) => u.ee.idst_d.por_caracteristica.valor)),
-  },
-  idsc: idsc(us.map((u) => ({ caracteristicas: u.ee.caracteristicas }))),
-  promedio_ip: promedioIpPorCaracteristica(us.map((u) => ({ caracteristicas: u.ee.caracteristicas }))),
-  referencia_excel: {
-    idst_p: idstP(us.map((u) => u.ee.idst_d.excel.valor)),
-    promedio_ip: promedioIpPorCaracteristica(us.map((u) => ({ caracteristicas: comoExcel(u.ee.caracteristicas) }))),
-  },
-});
+// Resultado EE de cada docente de un grupo, con su nombre (para mejores y peores del resumen).
+const conNombre = (us) => us.map((u) => ({ docente: u.docente, caracteristicas: u.ee.caracteristicas, variables: u.ee.variables }));
 
 // preguntas: todas las activas (los tres formularios); unidades: unidadesDelPeriodo + las que solo
 // aparecen en respuestas; respuestas: [{ tipo_formulario, id_docente, id_cohorte, poblacion, comentario, items }]
-// config: { excluir_extremas }; poblacion: 'todas' | 'posgrado' | 'pregrado' (solo afecta al EE).
-const consolidar = ({ preguntas, unidades, respuestas, config = {}, poblacion = 'todas' }) => {
-  const opciones = { excluirExtremas: Boolean(config.excluir_extremas) };
+// config: { excluir_extremas }; poblacion: 'todas' | 'posgrado' | 'pregrado' (solo afecta al EE);
+// estudiantesPromocion: { [id_cohorte]: número de estudiantes de la promoción } (Parágrafo 2).
+const consolidar = ({ preguntas, unidades, respuestas, config = {}, poblacion = 'todas', estudiantesPromocion = {} }) => {
+  const excluirExtremas = Boolean(config.excluir_extremas);
   const deTipo = (tipo) => preguntas.filter((p) => p.tipo_formulario === tipo);
   const formularios = { EE: deTipo('EE'), EC: deTipo('EC'), AE: deTipo('AE') };
+  const idsDocenteEE = formularios.EE.filter((p) => cuentaParaDocente(p.caracteristica)).map((p) => p.id_pregunta);
 
   const mapa = new Map(unidades.map((u) => [clave(u.id_docente, u.id_cohorte), { ...u, EE: [], EC: [], AE: [] }]));
   for (const r of respuestas) {
@@ -49,12 +31,24 @@ const consolidar = ({ preguntas, unidades, respuestas, config = {}, poblacion = 
     if (u) u[r.tipo_formulario].push(r);
   }
 
+  // Parágrafo 2: se aplica por unidad (docente en una promoción) con el tamaño de SU promoción. Las
+  // respuestas que quedan son las que entran en todos los niveles (docente, promoción y programa).
+  for (const u of mapa.values()) {
+    const { incluidas, excluidas } = filtrarExtremas(u.EE, idsDocenteEE, {
+      activa: excluirExtremas, estudiantesPromocion: estudiantesPromocion[u.id_cohorte] ?? null,
+    });
+    u.EE = incluidas;
+    u.excluidasEE = excluidas;
+  }
+  const excluidasTotal = [...mapa.values()].reduce((s, u) => s + u.excluidasEE, 0);
+
   const resultadoUnidades = [...mapa.values()]
     .sort((a, b) => comparar(a.cohorte_inicio, b.cohorte_inicio) || comparar(a.docente, b.docente))
-    .map(({ EE, EC, AE, ...u }) => ({
+    .map(({ EE, EC, AE, excluidasEE, ...u }) => ({
       ...u,
+      estudiantes_promocion: estudiantesPromocion[u.id_cohorte] ?? null,
       poblaciones: { posgrado: EE.filter((r) => r.poblacion === 'posgrado').length, pregrado: EE.filter((r) => r.poblacion === 'pregrado').length },
-      ee: EE.length ? resultadoFormulario(formularios.EE, EE, opciones) : null,
+      ee: EE.length ? resultadoFormulario(formularios.EE, EE, { excluidas: excluidasEE }) : null,
       // EC y AE son de una sola persona: el Parágrafo 2 (extremas) no aplica.
       ec: EC.length ? resultadoFormulario(formularios.EC, EC) : null,
       ae: AE.length ? resultadoFormulario(formularios.AE, AE) : null,
@@ -62,7 +56,7 @@ const consolidar = ({ preguntas, unidades, respuestas, config = {}, poblacion = 
 
   const conEE = resultadoUnidades.filter((u) => u.ee && u.ee.respuestas > 0);
 
-  // Por promoción (IDSC-Prom e IDST-P de la promoción).
+  // Por promoción: IDSC-Prom y consolidado de calificaciones (Art. 12).
   const grupos = [];
   for (const u of conEE) {
     let p = grupos.find((x) => x.id_cohorte === u.id_cohorte);
@@ -74,38 +68,33 @@ const consolidar = ({ preguntas, unidades, respuestas, config = {}, poblacion = 
   }
   const promociones = grupos
     .sort((a, b) => comparar(a.cohorte_inicio, b.cohorte_inicio))
-    .map(({ unidades: us, ...p }) => ({ ...p, ...resumenDe(us) }));
+    .map(({ unidades: us, ...p }) => ({
+      ...p,
+      docentes: us.length,
+      idsc: idsc(us.map((u) => ({ caracteristicas: u.ee.caracteristicas }))),
+      ...consolidadoCalificaciones(conNombre(us)),
+    }));
 
-  // Programa (IDSC-Prog): un docente con varias promociones cuenta una vez, con todas sus respuestas EE
-  // del semestre juntas.
+  // Programa (IDSC-Prog): un docente con varias promociones en el semestre cuenta una vez, con todas sus
+  // respuestas EE del semestre juntas (ya filtradas por el Parágrafo 2 en cada promoción).
   const porDocente = new Map();
   for (const u of mapa.values()) {
-    const ee = u.EE;
-    if (!ee.length) continue;
-    if (!porDocente.has(u.id_docente)) porDocente.set(u.id_docente, []);
-    porDocente.get(u.id_docente).push(...ee);
+    if (!u.EE.length) continue;
+    if (!porDocente.has(u.id_docente)) porDocente.set(u.id_docente, { docente: u.docente, respuestas: [] });
+    porDocente.get(u.id_docente).respuestas.push(...u.EE);
   }
-  const docentesPrograma = [...porDocente.values()].map((rs) => resultadoFormulario(formularios.EE, rs, opciones));
+  const docentesPrograma = [...porDocente.values()].map((d) => ({ docente: d.docente, ...resultadoFormulario(formularios.EE, d.respuestas) }));
 
   return {
-    configuracion: { ...opciones, poblacion, meta_pct: META_PCT },
+    configuracion: { excluir_extremas: excluirExtremas, poblacion },
     unidades: resultadoUnidades,
     promociones,
     programa: {
       docentes: docentesPrograma.length,
-      // Semestre: promedio de los IDST-P de las promociones (hoja IDST-P del Excel, «Promedio promociones»).
-      idst_p: {
-        por_variable: idstP(promociones.map((p) => p.idst_p.por_variable)),
-        por_caracteristica: idstP(promociones.map((p) => p.idst_p.por_caracteristica)),
-      },
-      idsc: idsc(docentesPrograma.map((d) => ({ caracteristicas: d.caracteristicas }))),
-      promedio_ip: promedioDePromedios(promociones.map((p) => p.promedio_ip)),
-      referencia_excel: {
-        idst_p: idstP(promociones.map((p) => p.referencia_excel.idst_p)),
-        promedio_ip: promedioDePromedios(promociones.map((p) => p.referencia_excel.promedio_ip)),
-      },
+      idsc: idsc(docentesPrograma),
+      ...consolidadoCalificaciones(docentesPrograma),
       respuestas_ee: conEE.reduce((s, u) => s + u.ee.respuestas, 0),
-      excluidas: conEE.reduce((s, u) => s + u.ee.excluidas, 0),
+      excluidas: excluidasTotal,
     },
   };
 };

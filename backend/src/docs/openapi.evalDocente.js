@@ -77,9 +77,10 @@ module.exports = ({ exito, errores, cuerpo, roles, ref, PERIODO }) => {
     },
     ConsolidadoEvaluacion: {
       type: 'object',
-      description: 'Por unidad (docente × promoción): EE, EC y AE por separado; cada característica con el %IP oficial (Acuerdo) ' +
-        'y `excel` (método del Excel de Coordinación, referencia histórica). IDST-D por variable y por característica. Por promoción ' +
-        `y programa: IDSC (Acuerdo), promedio del %IP e IDST-P. Categorías: ${CATEGORIAS.map((c) => `${c.sigla} ≥ ${c.min}`).join(', ')}.`,
+      description: 'Solo indicadores del Acuerdo 058. Por unidad (docente × promoción): EE, EC y AE por separado, con el %IP por ' +
+        'variable y por característica, IDST-D (por variable) y resumen estadístico. Por promoción y programa: IDSC-Prom / IDSC-Prog ' +
+        'y resumen estadístico (promedio, desviación, mejor y peor %IP de los docentes) por característica y por variable. ' +
+        `Categorías: ${CATEGORIAS.map((c) => `${c.sigla} ≥ ${c.min}`).join(', ')}.`,
       properties: {
         periodo: ref('PeriodoEvaluacion'),
         configuracion: { type: 'object' },

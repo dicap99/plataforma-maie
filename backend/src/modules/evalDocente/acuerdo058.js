@@ -1,17 +1,13 @@
 // Reglas de cálculo del Acuerdo 058 de 2022 (Comité Curricular y de Investigaciones MaIE) como funciones
-// puras, sin BD ni Express, para verificarlas contra el texto del Acuerdo y contra el libro
-// «Estadísticas Evaluación Docente MaIE.xlsx» de Coordinación.
+// puras, sin BD ni Express, para verificarlas contra el texto del Acuerdo.
 //
-// Decisiones del usuario (2026-11-16), donde el Excel de Coordinación calcula distinto del Acuerdo:
-//  1. %IP: OFICIAL = Acuerdo (repeticiones reales de MA/A/I/MI; de él sale la categoría oficial). Como
-//     referencia se calcula también el «método del Excel de Coordinación (referencia histórica)»: cuenta en
-//     cuántas PREGUNTAS aparece cada valoración (COUNTIF(>0)), con su diferencia frente al oficial.
-//     Funciones separadas: `indicadores` (oficial) e `indicadoresExcel` (referencia).
-//  2. IDST-D de las dos formas, lado a lado: por variable (Parágrafo 1 del Acuerdo) y por característica
-//     (C1–C6 en GF o F / 6, como el Excel). IDSC-Prom/Prog con la definición del Acuerdo (docentes con GF o
-//     F en la característica / total de docentes) y, como referencia, lo que hace el Excel (promedio del %IP
-//     por característica e IDST-P = promedio de IDST-D).
-//  3. EE, EC y AE por separado: el Acuerdo NO define pesos para combinarlos; no hay resultado combinado.
+// Decisión del usuario (2026-12-08): la plataforma presenta SOLO lo que define el Acuerdo. Se retiraron el
+// método del Excel de Coordinación (COUNTIF), el IDST-D/IDST-P «por característica», el IDST-P y la meta del
+// 90 % (Indicador_Docentes_Evaluados_MaIE.docx) y el «%IP global» del docente: ninguno está en el Acuerdo.
+//  - %IP por variable y por característica (considerandos y Art. 2).
+//  - IDST-D por variable; IDSC-Prom e IDSC-Prog por característica (Art. 12, Parágrafo 1).
+//  - Resumen estadístico (mejor, peor, promedio, desviación) por docente, promoción y programa (Art. 12).
+//  - EE, EC y AE por separado: el Acuerdo NO define pesos para combinarlos (Art. 3).
 
 // Art. 1: escala cualitativa. NA = No aplica / No responde (no entra en IP ni en IN).
 const VALORES = ['MA', 'A', 'I', 'MI', 'NA'];
@@ -20,9 +16,9 @@ const ETIQUETAS_VALOR = { MA: 'Muy adecuada', A: 'Adecuada', I: 'Inadecuada', MI
 // Considerandos: IP = 1,5·MA + A; IN = 1,5·MI + I.
 const PESOS = Object.freeze({ MA: 1.5, A: 1, I: 1, MI: 1.5 });
 
-// Art. 2 y considerandos: categorías del %IP. Límites inferiores inclusivos y SIN redondeo previo, como
-// compara el Excel (>=80 GF, >=60 F, >=40 T, >=20 D, si no GD): así no queda hueco entre 79,9 y 80,0
-// (79,95 → Fortaleza; 80 → Gran Fortaleza).
+// Art. 2 y considerandos: categorías del %IP. Límites inferiores inclusivos y SIN redondeo previo
+// (>=80 GF, >=60 F, >=40 T, >=20 D, si no GD): así no queda hueco entre 79,9 y 80,0
+// (79,95 → Fortaleza; 80 → Gran Fortaleza). Criterio por ratificar con el Comité.
 const CATEGORIAS = [
   { sigla: 'GF', nombre: 'Gran Fortaleza', min: 80, rango: '80,0 – 100,0 %' },
   { sigla: 'F', nombre: 'Fortaleza', min: 60, rango: '60,0 – 79,9 %' },
@@ -33,14 +29,11 @@ const CATEGORIAS = [
 // Parágrafo 1: «desempeño satisfactorio» = Gran Fortaleza o Fortaleza.
 const SATISFACTORIAS = new Set(['GF', 'F']);
 
-// Meta del indicador (Indicador_Docentes_Evaluados_MaIE.docx, numeral 11): 90 % de docentes con GF y F.
-const META_PCT = 90;
-
-// Parágrafo 2 del Art. 12: umbral de estudiantes para considerar excluir valoraciones extremas.
+// Parágrafo 2 del Art. 12: la promoción debe tener MÁS de 10 estudiantes para considerar la exclusión.
 const UMBRAL_EXTREMAS = 10;
 
-// Característica 0 del EE («Autoevaluación del estudiante»): evalúa al estudiante, no al docente; el
-// Excel la calcula pero la excluye del resumen C1–C6 y del IDST-D.
+// Característica 0 del EE («Autoevaluación del estudiante»): evalúa al estudiante, no al docente; se
+// reporta aparte y no entra en IDST-D, IDSC ni en el Parágrafo 2. Criterio por ratificar con el Comité.
 const cuentaParaDocente = (caracteristica) => caracteristica !== 0;
 
 const categoria = (pctIp) => {
@@ -75,8 +68,8 @@ const sumarConteos = (lista) => lista.reduce((t, c) => {
 }, conteoVacio());
 
 // RF-EVAL-02: IP, IN, %IP y %IN a partir de las repeticiones (o de cualquier magnitud proporcional a
-// ellas, p. ej. los porcentajes por pregunta de Google Forms: el %IP no cambia de escala).
-// Sin valoraciones MA/A/I/MI (todo NA) el %IP no está definido: null y sin categoría.
+// ellas: el %IP no cambia de escala). Sin valoraciones MA/A/I/MI (todo NA) el %IP no está definido:
+// null y sin categoría.
 const indicadores = (conteos) => {
   const ma = conteos.MA ?? 0;
   const a = conteos.A ?? 0;
@@ -100,21 +93,6 @@ const indicadores = (conteos) => {
   };
 };
 
-// Método del Excel de Coordinación (referencia histórica, no normativo): «Ocurrencias» =
-// COUNTIF(porcentajes de las preguntas de la característica, ">0"), es decir, en cuántas preguntas
-// aparece cada valoración. `filas`: una por pregunta, con porcentajes o repeticiones ({ MA, A, I, MI, NA }).
-const conteoCountifExcel = (filas) => {
-  const c = conteoVacio();
-  for (const f of filas) for (const v of VALORES) if ((f[v] ?? 0) > 0) c[v] += 1;
-  return c;
-};
-
-// %IP y categoría con el método del Excel (mismas fórmulas de IP/IN sobre las «Ocurrencias»).
-const indicadoresExcel = (filas) => {
-  const ocurrencias = conteoCountifExcel(filas);
-  return { ocurrencias, ...indicadores(ocurrencias) };
-};
-
 // Parágrafo 2: una respuesta es extrema si TODAS las variables del docente valen MA (o todas MI).
 const valoracionExtrema = (items, idsPreguntasDocente) => {
   if (!idsPreguntasDocente.length) return null;
@@ -124,29 +102,28 @@ const valoracionExtrema = (items, idsPreguntasDocente) => {
   return null;
 };
 
-// Aplica la opción del Parágrafo 2 («se considerará eliminar»): solo si Coordinación la activa y la unidad
-// tiene más de 10 respuestas de estudiantes. Devuelve las incluidas y cuántas se excluyeron.
-const filtrarExtremas = (respuestas, idsPreguntasDocente, { activa, umbral = UMBRAL_EXTREMAS }) => {
-  if (!activa || respuestas.length <= umbral) return { incluidas: respuestas, excluidas: 0 };
+// Aplica la opción del Parágrafo 2 («se considerará eliminar»): solo si Coordinación la activa y la
+// PROMOCIÓN tiene más de 10 estudiantes. Si no se conoce el tamaño de la promoción, las respuestas de
+// posgrado sirven de cota inferior (cada estudiante responde una vez por docente). Devuelve las incluidas
+// y cuántas se excluyeron.
+const filtrarExtremas = (respuestas, idsPreguntasDocente, { activa, estudiantesPromocion = null, umbral = UMBRAL_EXTREMAS }) => {
+  const estudiantes = estudiantesPromocion ?? respuestas.filter((r) => r.poblacion !== 'pregrado').length;
+  if (!activa || estudiantes <= umbral) return { incluidas: respuestas, excluidas: 0 };
   const incluidas = respuestas.filter((r) => !valoracionExtrema(r.items, idsPreguntasDocente));
   return { incluidas, excluidas: respuestas.length - incluidas.length };
 };
 
-const GRANULARIDADES = ['variable', 'caracteristica'];
-
-// IDST-D (Parágrafo 1): proporción (0–1) de calificaciones GF o F sobre el total de calificaciones del
-// docente. 'variable' = cada pregunta es una calificación (Acuerdo); 'caracteristica' = cada C1–C6 (Excel).
-// Solo cuentan las calificaciones con %IP definido y de características del docente (sin la 0).
-const idstD = ({ variables, caracteristicas }, granularidad = 'variable') => {
-  if (!GRANULARIDADES.includes(granularidad)) throw new RangeError(`Granularidad desconocida: ${granularidad}`);
-  const base = (granularidad === 'variable' ? variables : caracteristicas)
-    .filter((x) => x.cuenta_docente && x.sigla);
+// IDST-D (Parágrafo 1): proporción (0–1) de calificaciones GF o F «obtenidas en cada variable» sobre el
+// total de calificaciones del docente. Solo cuentan las variables del docente (sin la característica 0)
+// con %IP definido.
+const idstD = (variables) => {
+  const base = variables.filter((x) => x.cuenta_docente && x.sigla);
   const satisfactorias = base.filter((x) => SATISFACTORIAS.has(x.sigla)).length;
-  return { granularidad, satisfactorias, total: base.length, valor: base.length ? satisfactorias / base.length : null };
+  return { satisfactorias, total: base.length, valor: base.length ? satisfactorias / base.length : null };
 };
 
-// Resumen estadístico del Art. 12 («mejores y peores calificaciones, valores promedio, desviaciones»)
-// sobre los %IP de un conjunto de calificaciones [{ codigo, pct_ip }]. Desviación estándar poblacional.
+// Resumen estadístico del Art. 12 («mejores calificaciones, peores calificaciones, valores promedio,
+// desviaciones») sobre los %IP de un conjunto [{ etiqueta, pct_ip }]. Desviación estándar poblacional.
 const resumenEstadistico = (items) => {
   const v = items.filter((x) => x.pct_ip !== null && x.pct_ip !== undefined);
   if (!v.length) return { n: 0, promedio: null, desviacion: null, mejor: null, peor: null };
@@ -154,28 +131,28 @@ const resumenEstadistico = (items) => {
   const desviacion = Math.sqrt(v.reduce((s, x) => s + (x.pct_ip - media) ** 2, 0) / v.length);
   const mejor = v.reduce((a, b) => (b.pct_ip > a.pct_ip ? b : a));
   const peor = v.reduce((a, b) => (b.pct_ip < a.pct_ip ? b : a));
-  return { n: v.length, promedio: media, desviacion, mejor: { codigo: mejor.codigo, pct_ip: mejor.pct_ip }, peor: { codigo: peor.codigo, pct_ip: peor.pct_ip } };
+  return {
+    n: v.length, promedio: media, desviacion,
+    mejor: { etiqueta: mejor.etiqueta, pct_ip: mejor.pct_ip }, peor: { etiqueta: peor.etiqueta, pct_ip: peor.pct_ip },
+  };
 };
 
 // Resultado de un formulario (EE, EC o AE) para una unidad evaluada (docente en una promoción y semestre).
 // preguntas: [{ id_pregunta, caracteristica, nombre_caracteristica, codigo, orden, texto }] del formulario.
-// respuestas: [{ items: { [id_pregunta]: 'MA'|'A'|'I'|'MI'|'NA' }, comentario?, poblacion? }].
-// Cada característica trae el %IP OFICIAL (Acuerdo) y, en `excel`, el del método del Excel de Coordinación
-// (referencia histórica) con su diferencia. El IDST-D se entrega por variable y por característica (con la
-// categoría oficial) y, como referencia, por característica con el método del Excel.
-const resultadoFormulario = (preguntas, respuestas, { excluirExtremas = false } = {}) => {
+// respuestas: [{ items: { [id_pregunta]: 'MA'|'A'|'I'|'MI'|'NA' }, comentario? }], ya filtradas por el
+// Parágrafo 2 si aplica (`excluidas` informa cuántas se quitaron).
+const resultadoFormulario = (preguntas, respuestas, { excluidas = 0 } = {}) => {
   const ordenadas = [...preguntas].sort((a, b) => a.orden - b.orden);
-  const idsDocente = ordenadas.filter((p) => cuentaParaDocente(p.caracteristica)).map((p) => p.id_pregunta);
-  const { incluidas, excluidas } = filtrarExtremas(respuestas, idsDocente, { activa: excluirExtremas });
 
   const variables = ordenadas.map((p) => {
-    const conteos = contar(incluidas.map((r) => r.items[p.id_pregunta]).filter(Boolean));
+    const conteos = contar(respuestas.map((r) => r.items[p.id_pregunta]).filter(Boolean));
     return {
       id_pregunta: p.id_pregunta, codigo: p.codigo, texto: p.texto, caracteristica: p.caracteristica,
       cuenta_docente: cuentaParaDocente(p.caracteristica), conteos, ...indicadores(conteos),
     };
   });
 
+  // %IP de la característica: repeticiones de todas sus variables sumadas (fórmula del Acuerdo).
   const caracteristicas = [];
   for (const v of variables) {
     let c = caracteristicas.find((x) => x.caracteristica === v.caracteristica);
@@ -189,33 +166,18 @@ const resultadoFormulario = (preguntas, respuestas, { excluirExtremas = false } 
   }
   const porCaracteristica = caracteristicas.map(({ partes, ...c }) => {
     const conteos = sumarConteos(partes);
-    const oficial = indicadores(conteos);
-    const ref = indicadoresExcel(partes);
-    return {
-      ...c, conteos, ...oficial,
-      excel: {
-        ocurrencias: ref.ocurrencias, pct_ip: ref.pct_ip, categoria: ref.categoria, sigla: ref.sigla,
-        diferencia: oficial.pct_ip !== null && ref.pct_ip !== null ? ref.pct_ip - oficial.pct_ip : null,
-      },
-    };
+    return { ...c, conteos, ...indicadores(conteos) };
   });
 
-  // Indicador global del docente en el formulario (todas sus variables, sin la característica 0).
-  const global = indicadores(sumarConteos(variables.filter((v) => v.cuenta_docente).map((v) => v.conteos)));
-
+  const delDocente = variables.filter((v) => v.cuenta_docente);
   return {
-    respuestas: incluidas.length,
+    respuestas: respuestas.length,
     excluidas,
     caracteristicas: porCaracteristica,
     variables,
-    global,
-    estadistica: resumenEstadistico(variables.filter((v) => v.cuenta_docente)),
-    idst_d: {
-      por_variable: idstD({ variables, caracteristicas: porCaracteristica }, 'variable'),
-      por_caracteristica: idstD({ variables, caracteristicas: porCaracteristica }, 'caracteristica'),
-      excel: idstD({ variables: [], caracteristicas: porCaracteristica.map((c) => ({ ...c, ...c.excel })) }, 'caracteristica'),
-    },
-    comentarios: incluidas.map((r) => r.comentario?.trim()).filter(Boolean),
+    estadistica: resumenEstadistico(delDocente.map((v) => ({ etiqueta: v.codigo, pct_ip: v.pct_ip }))),
+    idst_d: idstD(variables),
+    comentarios: respuestas.map((r) => r.comentario?.trim()).filter(Boolean),
   };
 };
 
@@ -237,32 +199,28 @@ const idsc = (docentes) => {
     .map((x) => ({ ...x, valor: x.satisfactorios / x.docentes }));
 };
 
-// Promedio del %IP por característica entre docentes (fila «promedio» de cada promoción en el Excel y
-// tabla 22 del Indicador_Docentes_Evaluados_MaIE.docx).
-const promedioIpPorCaracteristica = (docentes) => {
-  const mapa = new Map();
-  for (const d of docentes) {
-    for (const c of d.caracteristicas) {
-      if (!c.cuenta_docente || c.pct_ip === null) continue;
-      if (!mapa.has(c.caracteristica)) mapa.set(c.caracteristica, { caracteristica: c.caracteristica, nombre: c.nombre, suma: 0, n: 0 });
-      const x = mapa.get(c.caracteristica);
-      x.suma += c.pct_ip;
-      x.n += 1;
+// Consolidado de las calificaciones de un grupo de docentes (promoción o programa; Art. 12): por cada
+// característica y cada variable del docente, el resumen estadístico de los %IP de los docentes (cada
+// docente pesa igual). `docentes`: [{ docente, caracteristicas, variables }] (resultados del EE).
+const consolidadoCalificaciones = (docentes) => {
+  const agrupar = (lista, clave, describir) => {
+    const mapa = new Map();
+    for (const d of docentes) {
+      for (const x of d[lista]) {
+        if (!x.cuenta_docente) continue;
+        const k = x[clave];
+        if (!mapa.has(k)) mapa.set(k, { ...describir(x), items: [] });
+        mapa.get(k).items.push({ etiqueta: d.docente, pct_ip: x.pct_ip });
+      }
     }
-  }
-  return [...mapa.values()]
-    .sort((a, b) => a.caracteristica - b.caracteristica)
-    .map(({ suma, n, ...x }) => ({ ...x, docentes: n, promedio: suma / n }));
+    return [...mapa.values()].map(({ items, ...x }) => ({ ...x, ...resumenEstadistico(items) }));
+  };
+  return {
+    caracteristicas: agrupar('caracteristicas', 'caracteristica', (c) => ({ caracteristica: c.caracteristica, nombre: c.nombre }))
+      .sort((a, b) => a.caracteristica - b.caracteristica),
+    variables: agrupar('variables', 'codigo', (v) => ({ codigo: v.codigo, texto: v.texto, caracteristica: v.caracteristica })),
+  };
 };
-
-const promedio = (xs) => {
-  const v = xs.filter((x) => x !== null && x !== undefined);
-  return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null;
-};
-
-// IDST-P (Indicador_Docentes_Evaluados_MaIE.docx, numeral 14): promedio de los IDST-D de la promoción.
-// El del semestre es el promedio de las promociones (hoja IDST-P del Excel, «Promedio promociones»).
-const idstP = (idstDs) => promedio(idstDs);
 
 module.exports = {
   VALORES,
@@ -270,24 +228,18 @@ module.exports = {
   PESOS,
   CATEGORIAS,
   SATISFACTORIAS,
-  META_PCT,
   UMBRAL_EXTREMAS,
-  GRANULARIDADES,
   cuentaParaDocente,
   categoria,
   categorizar,
   contar,
   sumarConteos,
   indicadores,
-  conteoCountifExcel,
-  indicadoresExcel,
   valoracionExtrema,
   filtrarExtremas,
   idstD,
   resumenEstadistico,
   resultadoFormulario,
   idsc,
-  promedioIpPorCaracteristica,
-  promedio,
-  idstP,
+  consolidadoCalificaciones,
 };

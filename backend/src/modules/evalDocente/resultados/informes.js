@@ -1,12 +1,12 @@
 // RF-EVAL-04 — Informes de la evaluación docente (Art. 12 del Acuerdo 058):
 //  - Libro Excel con el formato del libro de Coordinación «Estadísticas Evaluación Docente MaIE.xlsx»
 //    (bloque por docente con los porcentajes por pregunta, totales, %IP y categoría; tabla resumen por
-//    promoción con IDST-D e IDST-P; hoja IDST-P con el histórico), que antes se llenaba a mano desde
-//    Google Forms. Incluye el método oficial y, rotulado, el del Excel (referencia histórica).
+//    promoción con IDST-D, IDSC-Prom y resumen estadístico; hojas del programa y del histórico), que antes
+//    se llenaba a mano desde Google Forms. Solo indicadores del Acuerdo 058 (decisión del 2026-12-08).
 //  - Informe PDF consolidado con gráficas y PDF por docente con su histórico.
 const ExcelJS = require('exceljs');
 const PDFDocument = require('pdfkit');
-const { VALORES, CATEGORIAS, META_PCT, categoria } = require('../acuerdo058');
+const { VALORES, CATEGORIAS, categoria } = require('../acuerdo058');
 
 const ETIQUETA_POBLACION = { todas: 'posgrado y pregrado unidos', posgrado: 'solo posgrado', pregrado: 'solo pregrado' };
 const COLOR_CATEGORIA = {
@@ -91,27 +91,32 @@ const hojaSemestre = (libro, config, c) => {
     h.addRow([]);
   }
 
-  // Tabla resumen por promoción (Acuerdo 058).
+  // Tabla resumen por promoción (Acuerdo 058, Art. 12): %IP y categoría por característica, IDST-D,
+  // IDSC-Prom y resumen estadístico de las calificaciones.
   const cs = caracteristicas.filter((k) => k !== 0);
+  const r1 = (x) => (x === null || x === undefined ? null : Math.round(x * 10) / 10);
   for (const p of c.promociones) {
     h.addRow([]);
-    const t = h.addRow([`Promoción ${p.cohorte}`, '', '', '', ...cs.map((k) => `C${k}`), ...cs.map((k) => `Cat. C${k}`),
-      'IDST-D por variable', 'IDST-D por característica']);
+    const t = h.addRow([`Promoción ${p.cohorte}`, '', '', '', ...cs.map((k) => `C${k}`), ...cs.map((k) => `Cat. C${k}`), 'IDST-D']);
     encabezar(t);
     for (const u of c.unidades.filter((x) => x.ee && x.id_cohorte === p.id_cohorte)) {
       const val = (k) => u.ee.caracteristicas.find((y) => y.caracteristica === k);
       h.addRow([u.docente, u.cohorte, u.afiliacion ?? '', '',
-        ...cs.map((k) => (val(k)?.pct_ip == null ? null : Math.round(val(k).pct_ip * 10) / 10)),
+        ...cs.map((k) => r1(val(k)?.pct_ip)),
         ...cs.map((k) => val(k)?.sigla ?? ''),
-        u.ee.idst_d.por_variable.valor, u.ee.idst_d.por_caracteristica.valor]);
+        u.ee.idst_d.valor]);
     }
-    const prom = h.addRow(['Promedio %IP (oficial)', '', '', '', ...cs.map((k) => {
-      const x = p.promedio_ip.find((y) => y.caracteristica === k);
-      return x ? Math.round(x.promedio * 10) / 10 : null;
-    })]);
-    prom.font = negrita;
+    const fila = (titulo, fn) => {
+      h.addRow([titulo, '', '', '', ...cs.map((k) => {
+        const x = p.caracteristicas.find((y) => y.caracteristica === k);
+        return x ? fn(x) : null;
+      })]).font = negrita;
+    };
     h.addRow(['IDSC-Prom (Acuerdo, Parágrafo 1)', '', '', '', ...cs.map((k) => p.idsc.find((y) => y.caracteristica === k)?.valor ?? null)]).font = negrita;
-    h.addRow(['IDST-P por variable / por característica', '', '', '', p.idst_p.por_variable, p.idst_p.por_caracteristica]).font = negrita;
+    fila('Promedio %IP', (x) => r1(x.promedio));
+    fila('Desviación %IP', (x) => r1(x.desviacion));
+    fila('Mejor %IP', (x) => r1(x.mejor?.pct_ip));
+    fila('Peor %IP', (x) => r1(x.peor?.pct_ip));
   }
   return h;
 };
@@ -136,45 +141,61 @@ const excel = async ({ config, consolidado: c, historico, poblacion }) => {
     for (const [fuente, r] of [['EC', u.ec], ['AE', u.ae]]) {
       if (!r) continue;
       for (const x of r.caracteristicas) {
-        filasFuente.push({ docente: u.docente, cohorte: u.cohorte, fuente, caracteristica: `C${x.caracteristica}: ${x.nombre}`, pct_ip: x.pct_ip === null ? null : x.pct_ip / 100, categoria: x.categoria, comentario: r.comentarios.join(' | ') });
+        filasFuente.push({
+          docente: u.docente, cohorte: u.cohorte, fuente, caracteristica: `C${x.caracteristica}: ${x.nombre}`,
+          pct_ip: x.pct_ip === null ? null : x.pct_ip / 100, categoria: x.categoria, idst_d: r.idst_d.valor, comentario: r.comentarios.join(' | '),
+        });
       }
     }
   }
   tabla(libro, 'EC y AE', [
     { clave: 'docente', titulo: 'Docente', ancho: 30 }, { clave: 'cohorte', titulo: 'Promoción' }, { clave: 'fuente', titulo: 'Fuente', ancho: 8 },
     { clave: 'caracteristica', titulo: 'Característica', ancho: 44 }, { clave: 'pct_ip', titulo: '%IP', formato: '0.0%' },
-    { clave: 'categoria', titulo: 'Categoría', ancho: 16 }, { clave: 'comentario', titulo: 'Comentario', ancho: 60 },
+    { clave: 'categoria', titulo: 'Categoría', ancho: 16 }, { clave: 'idst_d', titulo: 'IDST-D', formato: '0.0%' },
+    { clave: 'comentario', titulo: 'Comentario', ancho: 60 },
   ], filasFuente);
 
-  // IDSC del programa (Acuerdo 058).
-  tabla(libro, 'IDSC-Prog', [
+  // Programa (Acuerdo 058, Art. 12): IDSC-Prog y resumen estadístico por característica.
+  const resumen = (x) => ({
+    promedio: x?.promedio ?? null, desviacion: x?.desviacion ?? null,
+    mejor: x?.mejor ? `${x.mejor.etiqueta} (${x.mejor.pct_ip.toFixed(1)})` : '', peor: x?.peor ? `${x.peor.etiqueta} (${x.peor.pct_ip.toFixed(1)})` : '',
+  });
+  const columnasResumen = [
+    { clave: 'promedio', titulo: 'Promedio %IP', formato: '0.0' }, { clave: 'desviacion', titulo: 'Desviación', formato: '0.0' },
+    { clave: 'mejor', titulo: 'Mejor', ancho: 34 }, { clave: 'peor', titulo: 'Peor', ancho: 34 },
+  ];
+  tabla(libro, 'Programa', [
     { clave: 'caracteristica', titulo: 'Característica', ancho: 44 }, { clave: 'docentes', titulo: 'Docentes' },
-    { clave: 'satisfactorios', titulo: 'Con GF o F' }, { clave: 'valor', titulo: 'IDSC-Prog', formato: '0.0%' },
-    { clave: 'promedio', titulo: 'Promedio %IP oficial', formato: '0.0' },
+    { clave: 'satisfactorios', titulo: 'Con GF o F' }, { clave: 'valor', titulo: 'IDSC-Prog', formato: '0.0%' }, ...columnasResumen,
   ], c.programa.idsc.map((x) => ({
     caracteristica: `C${x.caracteristica}: ${x.nombre}`, docentes: x.docentes, satisfactorios: x.satisfactorios, valor: x.valor,
-    promedio: c.programa.promedio_ip.find((y) => y.caracteristica === x.caracteristica)?.promedio ?? null,
+    ...resumen(c.programa.caracteristicas.find((y) => y.caracteristica === x.caracteristica)),
   })));
+  tabla(libro, 'Programa por variable', [
+    { clave: 'codigo', titulo: 'Variable', ancho: 9 }, { clave: 'texto', titulo: 'Texto', ancho: 70 }, { clave: 'n', titulo: 'Docentes' },
+    ...columnasResumen,
+  ], c.programa.variables.map((v) => ({ codigo: v.codigo, texto: v.texto, n: v.n, ...resumen(v) })));
 
-  // Hoja IDST-P (histórico del indicador).
-  tabla(libro, 'IDST-P', [
+  // Variación histórica del programa: IDSC-Prog y promedio del %IP por característica en cada semestre.
+  const ks = [...new Set(historico.flatMap((p) => p.idsc.map((x) => x.caracteristica)))].sort();
+  tabla(libro, 'Histórico', [
     { clave: 'periodo', titulo: 'Periodo académico' }, { clave: 'docentes', titulo: 'Docentes' },
-    { clave: 'idst_p_variable', titulo: 'IDST-P por variable', formato: '0.0%' },
-    { clave: 'idst_p_caracteristica', titulo: 'IDST-P por característica', formato: '0.0%' },
-    ...[1, 2, 3, 4, 5, 6].map((k) => ({ clave: `c${k}`, titulo: `Promedio C${k}`, formato: '0.0' })),
+    ...ks.map((k) => ({ clave: `i${k}`, titulo: `IDSC-Prog C${k}`, formato: '0.0%' })),
+    ...ks.map((k) => ({ clave: `p${k}`, titulo: `Promedio %IP C${k}`, formato: '0.0' })),
   ], historico.map((p) => ({
-    periodo: p.periodo, docentes: p.docentes, idst_p_variable: p.idst_p.por_variable, idst_p_caracteristica: p.idst_p.por_caracteristica,
-    ...Object.fromEntries(p.promedio_ip.map((x) => [`c${x.caracteristica}`, x.promedio])),
+    periodo: p.periodo, docentes: p.docentes,
+    ...Object.fromEntries(p.idsc.map((x) => [`i${x.caracteristica}`, x.valor])),
+    ...Object.fromEntries(p.caracteristicas.map((x) => [`p${x.caracteristica}`, x.promedio])),
   })));
 
   const nota = libro.addWorksheet('Notas');
   [
     `Semestre ${config.periodo} · población: ${ETIQUETA_POBLACION[poblacion]} · generado el ${fecha()}.`,
-    'Cálculo oficial (Acuerdo 058 de 2022): IP = 1,5·MA + A; IN = 1,5·MI + I; %IP = IP/(IP+IN), con las repeticiones reales de cada valoración.',
+    'Cálculo del Acuerdo 058 de 2022: IP = 1,5·MA + A; IN = 1,5·MI + I; %IP = IP/(IP+IN), con las repeticiones reales de cada valoración.',
     `Categorías: ${CATEGORIAS.map((x) => `${x.nombre} (${x.sigla}) ${x.rango}`).join('; ')}. Límites sin redondeo previo.`,
-    'IDST-D por variable (Acuerdo, Parágrafo 1) y por característica (C1–C6). La característica 0 (autoevaluación del estudiante) no cuenta para el docente.',
-    `Meta del indicador: ${META_PCT} % de docentes con evaluación satisfactoria (GF o F).`,
-    `Respuestas extremas excluidas (Parágrafo 2): ${config.excluir_extremas ? `sí (${c.programa.excluidas})` : 'no'}.`,
+    'IDST-D (Art. 12, Parágrafo 1): calificaciones GF o F obtenidas en cada variable / total de calificaciones del docente. La característica 0 (autoevaluación del estudiante) no cuenta para el docente.',
+    'IDSC-Prom e IDSC-Prog (Parágrafo 1): docentes con GF o F en cada característica / total de docentes. Resumen estadístico: promedio, desviación, mejor y peor %IP de los docentes.',
+    `Respuestas extremas excluidas (Parágrafo 2, promociones de más de 10 estudiantes): ${config.excluir_extremas ? `sí (${c.programa.excluidas})` : 'no'}.`,
     'EE, EC y AE se presentan por separado: el Acuerdo 058 no define pesos para combinarlas.',
   ].forEach((t) => nota.addRow([t]));
   nota.getColumn(1).width = 140;
@@ -286,35 +307,42 @@ const tablaPdf = (doc, columnas, filas) => {
   doc.font('Helvetica').moveDown(0.3);
 };
 
-const NOTA_METODOS = 'Cálculo oficial del Acuerdo 058 de 2022 (IP = 1,5·MA + A; IN = 1,5·MI + I; %IP = IP/(IP+IN) con repeticiones reales). Los resultados de estudiantes (EE), Coordinación (EC) y autoevaluación (AE) se reportan por separado.';
+const NOTA_METODOS = 'Cálculo del Acuerdo 058 de 2022: IP = 1,5·MA + A; IN = 1,5·MI + I; %IP = IP/(IP+IN) con repeticiones reales. IDST-D = calificaciones GF o F en cada variable / total; IDSC = docentes con GF o F en la característica / total de docentes (Art. 12, Parágrafo 1). Los resultados de estudiantes (EE), Coordinación (EC) y autoevaluación (AE) se reportan por separado.';
+
+const etiquetaDe = (x) => (x ? `${x.etiqueta} (${pct(x.pct_ip)})` : '—');
+// Resumen estadístico por característica (Art. 12) de una promoción o del programa.
+const tablaResumen = (doc, grupo) => {
+  tablaPdf(doc, [
+    { clave: 'c', titulo: 'Característica', ancho: 3.4 }, { clave: 'idsc', titulo: 'IDSC', ancho: 1 },
+    { clave: 'prom', titulo: 'Promedio %IP', ancho: 1.2 }, { clave: 'desv', titulo: 'Desviación', ancho: 1.1 },
+    { clave: 'mejor', titulo: 'Mejor', ancho: 2.4 }, { clave: 'peor', titulo: 'Peor', ancho: 2.4 },
+  ], grupo.idsc.map((x) => {
+    const r = grupo.caracteristicas.find((y) => y.caracteristica === x.caracteristica);
+    return {
+      c: `C${x.caracteristica}: ${x.nombre}`, idsc: `${prop(x.valor)} (${x.satisfactorios}/${x.docentes})`,
+      prom: pct(r?.promedio), desv: pct(r?.desviacion), mejor: etiquetaDe(r?.mejor), peor: etiquetaDe(r?.peor),
+    };
+  }));
+};
 
 const pdfConsolidado = async ({ config, consolidado: c, historico, poblacion }) => {
   const buffer = await generarPdf((doc) => {
     titulo(doc, `Informe de evaluación docente ${config.periodo}`,
-      `Maestría en Ingeniería Electrónica · Acuerdo 058 de 2022 · Población: ${ETIQUETA_POBLACION[poblacion]} · ${c.programa.respuestas_ee} respuestas de estudiantes${config.excluir_extremas ? ` (${c.programa.excluidas} extremas excluidas, Parágrafo 2)` : ''} · Generado el ${fecha()}`);
+      `Maestría en Ingeniería Electrónica · Acuerdo 058 de 2022 · Población: ${ETIQUETA_POBLACION[poblacion]} · ${c.programa.docentes} docentes evaluados · ${c.programa.respuestas_ee} respuestas de estudiantes${config.excluir_extremas ? ` (${c.programa.excluidas} extremas excluidas, Parágrafo 2)` : ''} · Generado el ${fecha()}`);
     doc.fontSize(8).fillColor('#474650').text(NOTA_METODOS).fillColor('black');
 
-    subtitulo(doc, 'Resultados consolidados del programa');
-    tablaPdf(doc, [
-      { clave: 'indicador', titulo: 'Indicador', ancho: 3 }, { clave: 'valor', titulo: 'Valor', ancho: 1 },
-    ], [
-      { indicador: 'Docentes evaluados (EE)', valor: c.programa.docentes },
-      { indicador: 'IDST-P del semestre, por variable (Acuerdo 058)', valor: prop(c.programa.idst_p.por_variable) },
-      { indicador: 'IDST-P del semestre, por característica (C1–C6)', valor: prop(c.programa.idst_p.por_caracteristica) },
-      { indicador: 'Meta del indicador', valor: `${META_PCT} %` },
-    ]);
+    subtitulo(doc, 'Resultados consolidados del programa (IDSC-Prog)');
     const cs = c.programa.idsc;
-    const promediosProg = cs.map((x) => c.programa.promedio_ip.find((y) => y.caracteristica === x.caracteristica)?.promedio ?? null);
+    const promediosProg = cs.map((x) => c.programa.caracteristicas.find((y) => y.caracteristica === x.caracteristica)?.promedio ?? null);
     barras(doc, {
       categorias: cs.map((x) => `C${x.caracteristica}`),
       series: [
-        { nombre: 'IDSC-Prog (Acuerdo 058)', color: '#040039', valores: cs.map((x) => x.valor * 100) },
+        { nombre: 'IDSC-Prog', color: '#040039', valores: cs.map((x) => x.valor * 100) },
         { nombre: 'Promedio %IP (color por categoría)', valores: promediosProg, colores: promediosProg.map((v) => colorPorPct(v)) },
       ],
-      meta: META_PCT,
       leyendaCategorias: true,
     });
-    doc.fontSize(7).fillColor('#474650').text(cs.map((x) => `C${x.caracteristica}: ${x.nombre}`).join(' · ')).fillColor('black');
+    tablaResumen(doc, c.programa);
 
     for (const p of c.promociones) {
       subtitulo(doc, `Promoción ${p.cohorte}: resultados por docente (EE)`);
@@ -323,54 +351,41 @@ const pdfConsolidado = async ({ config, consolidado: c, historico, poblacion }) 
       tablaPdf(doc, [
         { clave: 'docente', titulo: 'Docente', ancho: 3 },
         ...ks.map((k) => ({ clave: `c${k}`, titulo: `C${k}`, ancho: 1.2 })),
-        { clave: 'global', titulo: '%IP Global', ancho: 1.4 },
-        { clave: 'var', titulo: 'IDST-D var.', ancho: 1.2 }, { clave: 'car', titulo: 'IDST-D car.', ancho: 1.2 },
+        { clave: 'idst', titulo: 'IDST-D', ancho: 1.3 },
       ], us.map((u) => ({
         docente: `${u.docente}${u.afiliacion ? ` (${u.afiliacion})` : ''}`,
         ...Object.fromEntries(ks.map((k) => {
           const x = u.ee.caracteristicas.find((y) => y.caracteristica === k);
           return [`c${k}`, x?.pct_ip == null ? '—' : `${x.pct_ip.toFixed(1).replace('.', ',')} ${x.sigla}`];
         })),
-        global: u.ee.global?.pct_ip == null ? '—' : `${u.ee.global.pct_ip.toFixed(1).replace('.', ',')} ${u.ee.global.sigla}`,
-        var: prop(u.ee.idst_d.por_variable.valor), car: prop(u.ee.idst_d.por_caracteristica.valor),
+        idst: `${prop(u.ee.idst_d.valor)} (${u.ee.idst_d.satisfactorias}/${u.ee.idst_d.total})`,
       })));
       if (us.length) {
         barras(doc, {
           categorias: us.map((u) => u.docente.split(' ').slice(0, 2).join(' ')),
-          series: [{
-            nombre: '%IP global EE por docente',
-            valores: us.map((u) => u.ee.global?.pct_ip ?? null),
-            colores: us.map((u) => colorPorPct(u.ee.global?.pct_ip)),
-          }],
-          alto: 140,
-          leyendaCategorias: true,
+          series: [{ nombre: 'IDST-D por docente', color: '#040039', valores: us.map((u) => (u.ee.idst_d.valor === null ? null : u.ee.idst_d.valor * 100)) }],
+          alto: 130,
         });
       }
-      doc.fontSize(8).text(`IDSC-Prom: ${p.idsc.map((x) => `C${x.caracteristica} ${prop(x.valor)}`).join(' · ')}. IDST-P: ${prop(p.idst_p.por_variable)} por variable; ${prop(p.idst_p.por_caracteristica)} por característica.`);
+      tablaResumen(doc, p);
     }
 
     const conFuentes = c.unidades.filter((u) => u.ec || u.ae);
     if (conFuentes.length) {
       subtitulo(doc, 'Evaluación de Coordinación (EC) y autoevaluación (AE), por separado');
+      const fuente = (r) => (r ? `IDST-D ${prop(r.idst_d.valor)} · ${r.caracteristicas.filter((x) => x.cuenta_docente).map((x) => `C${x.caracteristica} ${x.sigla ?? '—'}`).join(', ')}` : 'sin diligenciar');
       tablaPdf(doc, [
-        { clave: 'docente', titulo: 'Docente', ancho: 3 }, { clave: 'cohorte', titulo: 'Promoción', ancho: 1 },
-        { clave: 'ec', titulo: '%IP EC', ancho: 1.5 }, { clave: 'ae', titulo: '%IP AE', ancho: 1.5 },
-      ], conFuentes.map((u) => ({
-        docente: u.docente, cohorte: u.cohorte,
-        ec: u.ec ? `${pct(u.ec.global.pct_ip)} ${u.ec.global.sigla ?? ''}` : 'sin diligenciar',
-        ae: u.ae ? `${pct(u.ae.global.pct_ip)} ${u.ae.global.sigla ?? ''}` : 'sin diligenciar',
-      })));
+        { clave: 'docente', titulo: 'Docente', ancho: 2.6 }, { clave: 'cohorte', titulo: 'Promoción', ancho: 0.9 },
+        { clave: 'ec', titulo: 'EC', ancho: 2.4 }, { clave: 'ae', titulo: 'AE', ancho: 3.4 },
+      ], conFuentes.map((u) => ({ docente: u.docente, cohorte: u.cohorte, ec: fuente(u.ec), ae: fuente(u.ae) })));
     }
 
     if (historico.length) {
-      subtitulo(doc, 'Variación histórica del programa');
+      subtitulo(doc, 'Variación histórica del programa: IDSC-Prog por característica');
+      const ks = [...new Set(historico.flatMap((h) => h.idsc.map((x) => x.caracteristica)))].sort();
       barras(doc, {
         categorias: historico.map((h) => h.periodo),
-        series: [
-          { nombre: 'IDST-P por variable', color: '#040039', valores: historico.map((h) => (h.idst_p.por_variable ?? 0) * 100) },
-          { nombre: 'IDST-P por característica', color: '#2a78d6', valores: historico.map((h) => (h.idst_p.por_caracteristica ?? 0) * 100) },
-        ],
-        meta: META_PCT,
+        series: ks.map((k) => ({ nombre: `C${k}`, valores: historico.map((h) => { const x = h.idsc.find((y) => y.caracteristica === k); return x ? x.valor * 100 : null; }) })),
         alto: 140,
       });
     }
@@ -389,16 +404,12 @@ const pdfDocente = async ({ docente, periodos }) => {
     }
     const filas = periodos.flatMap((p) => p.unidades.filter((u) => u.ee).map((u) => ({ etiqueta: `${p.periodo} · ${u.cohorte}`, u })));
     if (filas.length) {
-      subtitulo(doc, 'Desempeño global por semestre y promoción (%IP oficial EE)');
+      subtitulo(doc, 'Variación histórica por característica (%IP del EE)');
+      const ks = [...new Set(filas.flatMap((f) => f.u.ee.caracteristicas.filter((x) => x.cuenta_docente).map((x) => x.caracteristica)))].sort();
       barras(doc, {
         categorias: filas.map((f) => f.etiqueta),
-        series: [{
-          nombre: '%IP global (EE)',
-          valores: filas.map((f) => f.u.ee.global?.pct_ip ?? null),
-          colores: filas.map((f) => colorPorPct(f.u.ee.global?.pct_ip)),
-        }],
+        series: ks.map((k) => ({ nombre: `C${k}`, valores: filas.map((f) => f.u.ee.caracteristicas.find((x) => x.caracteristica === k)?.pct_ip ?? null) })),
         alto: 140,
-        leyendaCategorias: true,
       });
     }
     for (const p of periodos) {
@@ -407,7 +418,7 @@ const pdfDocente = async ({ docente, periodos }) => {
         for (const [fuente, r] of [['Evaluación de los estudiantes (EE)', u.ee], ['Evaluación de Coordinación (EC)', u.ec], ['Autoevaluación (AE)', u.ae]]) {
           if (!r) continue;
           const cars = r.caracteristicas.filter((c) => c.cuenta_docente);
-          doc.font('Helvetica-Bold').fontSize(9).text(`${fuente}${fuente.includes('EE') ? ` · ${r.respuestas} respuestas` : ''} · Global: ${pct(r.global?.pct_ip)} (${r.global?.categoria ?? '—'})`).font('Helvetica');
+          doc.font('Helvetica-Bold').fontSize(9).text(`${fuente}${fuente.includes('EE') ? ` · ${r.respuestas} respuestas` : ''} · IDST-D: ${prop(r.idst_d.valor)} (${r.idst_d.satisfactorias}/${r.idst_d.total} variables con GF o F)`).font('Helvetica');
           if (cars.length) {
             barras(doc, {
               categorias: cars.map((c) => `C${c.caracteristica}`),
@@ -417,12 +428,12 @@ const pdfDocente = async ({ docente, periodos }) => {
             });
           }
           tablaPdf(doc, [
-            { clave: 'nombre', titulo: 'Característica', ancho: 4.5 }, { clave: 'ip', titulo: '%IP oficial', ancho: 1.4 },
+            { clave: 'nombre', titulo: 'Característica', ancho: 4.5 }, { clave: 'ip', titulo: '%IP', ancho: 1.4 },
             { clave: 'cat', titulo: 'Categoría', ancho: 2 },
           ], cars.map((c) => ({
             nombre: `C${c.caracteristica}: ${c.nombre}`, ip: pct(c.pct_ip), cat: c.categoria ?? '—',
           })));
-          doc.fontSize(8).text(`IDST-D: ${prop(r.idst_d.por_variable.valor)} por variable · ${prop(r.idst_d.por_caracteristica.valor)} por característica. Promedio ${pct(r.estadistica.promedio)}, desviación ${pct(r.estadistica.desviacion)}; mejor ${r.estadistica.mejor?.codigo ?? '—'} (${pct(r.estadistica.mejor?.pct_ip)}), peor ${r.estadistica.peor?.codigo ?? '—'} (${pct(r.estadistica.peor?.pct_ip)}).`);
+          doc.fontSize(8).text(`Resumen estadístico de las variables: promedio ${pct(r.estadistica.promedio)}, desviación ${pct(r.estadistica.desviacion)}; mejor ${etiquetaDe(r.estadistica.mejor)}, peor ${etiquetaDe(r.estadistica.peor)}.`);
           if (r.comentarios.length) doc.fontSize(8).fillColor('#474650').text(`Comentarios: ${r.comentarios.map((x) => `«${x}»`).join(' ')}`).fillColor('black');
           doc.moveDown(0.4);
         }

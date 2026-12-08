@@ -19,21 +19,21 @@ describe('Informes del Módulo 3 (Acuerdo 058, sin método Excel de referencia)'
   ];
   const c = consolidar({ preguntas, unidades, respuestas, poblacion: 'todas' });
   const config = { periodo: '2026-B', excluir_extremas: false };
-  const historico = [{ periodo: '2026-B', docentes: c.programa.docentes, idst_p: c.programa.idst_p, promedio_ip: c.programa.promedio_ip }];
+  const historico = [{ periodo: '2026-B', docentes: c.programa.docentes, idsc: c.programa.idsc, caracteristicas: c.programa.caracteristicas }];
 
-  it('excel conserva las 5 hojas esperadas y omite filas/columnas del método Excel de referencia', async () => {
+  it('excel: hojas con solo indicadores del Acuerdo (sin método Excel, IDST-P ni meta)', async () => {
     const out = await informes.excel({ config, consolidado: c, historico, poblacion: 'todas' });
     expect(out.tipo).toMatch(/spreadsheetml/);
     const libro = new ExcelJS.Workbook();
     await libro.xlsx.load(out.buffer);
-    expect(libro.worksheets.map((h) => h.name)).toEqual(['2026-B', 'EC y AE', 'IDSC-Prog', 'IDST-P', 'Notas']);
+    expect(libro.worksheets.map((h) => h.name)).toEqual(['2026-B', 'EC y AE', 'Programa', 'Programa por variable', 'Histórico', 'Notas']);
     expect(libro.getWorksheet('2026-B').getCell('A1').value).toBe('DOCENTE');
 
     const textos = [];
     libro.worksheets.forEach((h) => h.eachRow((row) => row.eachCell((cell) => {
       if (typeof cell.value === 'string') textos.push(cell.value);
     })));
-    expect(textos.join('\n')).not.toMatch(/método Excel|Ocurrencias \(Excel/i);
+    expect(textos.join('\n')).not.toMatch(/método Excel|Ocurrencias \(Excel|IDST-P|Meta del indicador|IDST-D por característica|%IP global/i);
   });
 
   it('pdfConsolidado y pdfDocente generan PDFs válidos', async () => {
