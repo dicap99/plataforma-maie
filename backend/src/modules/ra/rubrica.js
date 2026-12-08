@@ -116,13 +116,6 @@ const distribucion = (unidades, claveGrupo) => {
   }));
 };
 
-// Validación curricular de un RA: se cumple si el % de evaluados en Alto o Medio alcanza la meta.
-const validacion = (fila, metaPct) => {
-  if (!fila || !fila.evaluados) return 'Sin datos';
-  const logro = centesimas((fila.Alto + fila.Medio) / fila.evaluados * 100);
-  return logro >= centesimas(metaPct) ? 'Cumple' : 'En riesgo';
-};
-
 module.exports = {
   NIVELES,
   CLAVES_NIVEL,
@@ -136,5 +129,4 @@ module.exports = {
   consolidar,
   agruparUnidades,
   distribucion,
-  validacion,
 };

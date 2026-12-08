@@ -150,7 +150,8 @@ describe('Reportes consolidados (RF-RA-03, RF-RA-04)', () => {
     const { meta } = res.body.data;
     expect(meta.estudiantes_evaluados).toBeGreaterThan(0);
     expect(meta.rubricas_incompletas).toBeGreaterThan(0); // el generador deja ~2 % sin terminar
-    expect(meta.meta_satisfactorio_pct).toBe(70);
+    expect(meta).not.toHaveProperty('meta_satisfactorio_pct');
+    expect(meta).not.toHaveProperty('ras_en_riesgo');
   });
 
   it('combina filtros de promoción, componente de formación y semestre académico', async () => {

@@ -75,7 +75,5 @@ const notasCompletas = async (filtros) =>
 const listRA = async () =>
   (await db.query('SELECT id_ra, codigo, descripcion FROM resultados_aprendizaje ORDER BY id_ra')).rows;
 
-const metaSatisfactorio = async () =>
-  (await db.query("SELECT valor FROM parametros_programa WHERE clave = 'meta_ra_satisfactorio_pct'")).rows[0]?.valor ?? null;
 
-module.exports = { resultados, detalleCriterios, notasCompletas, listRA, metaSatisfactorio };
+module.exports = { resultados, detalleCriterios, notasCompletas, listRA };

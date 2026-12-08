@@ -2,10 +2,10 @@
 // histograma»; documento RA MaIE: «distribución de los estudiantes en los diferentes niveles
 // esperados»). Funciones puras, sin BD ni Express, para probarlas aisladas.
 //
-// Las reglas de nivel y de validación (meta del programa) viven SOLO en ../rubrica.js; aquí solo se
+// Las reglas de nivel viven SOLO en ../rubrica.js (sin meta ni validación, 2026-12-08); aquí solo se
 // agregan las unidades (estudiante, RA). No se redactan conclusiones ni se usan umbrales propios: la
 // interpretación la hace Coordinación (decisión del usuario, 2026-11-13).
-const { CLAVES_NIVEL, agruparUnidades, distribucion, nivelDeNota, redondear2, validacion } = require('../rubrica');
+const { CLAVES_NIVEL, agruparUnidades, distribucion, nivelDeNota, redondear2 } = require('../rubrica');
 
 const ANCHO_INTERVALO = 0.5; // coincide con los cortes 3.0, 3.5 y 4.5 de la rúbrica
 
@@ -33,16 +33,15 @@ const histograma = (us) => {
   return bins;
 };
 
-// Fila de resumen de un grupo: conteos por nivel, % satisfactorio, promedio y validación.
-const resumenGrupo = (d, meta) => ({
+// Fila de resumen de un grupo: conteos por nivel, % satisfactorio (Alto o Medio) y promedio.
+const resumenGrupo = (d) => ({
   ...d,
   satisfactorio: d.Alto + d.Medio,
   pct_satisfactorio: fraccion(d.Alto + d.Medio, d.evaluados),
-  validacion: validacion(d, meta),
 });
 
 // Serie por una dimensión ordenable (promoción o semestre) con el % satisfactorio global y por RA.
-const evolucion = (filas, { grupo, etiqueta, orden }, ras, meta) => {
+const evolucion = (filas, { grupo, etiqueta, orden }, ras) => {
   const base = new Map();
   for (const f of filas) if (!base.has(grupo(f))) base.set(grupo(f), f);
   const us = unidades(filas, grupo);
@@ -51,7 +50,7 @@ const evolucion = (filas, { grupo, etiqueta, orden }, ras, meta) => {
   return [...base.entries()]
     .sort((a, b) => comparar(orden(a[1]), orden(b[1])))
     .map(([g, f]) => {
-      const d = resumenGrupo(total.get(g), meta);
+      const d = resumenGrupo(total.get(g));
       const ra = {};
       for (const codigo of ras) {
         const x = porRA.get(`${g}|${codigo}`);
@@ -89,23 +88,23 @@ const DIM_PERIODO = { grupo: (f) => f.periodo, etiqueta: (f) => f.periodo, orden
 const DIM_CATALOGO = { grupo: (f) => f.id_catalogo, etiqueta: (f) => `${f.curso_codigo} · ${f.curso_catalogo}`, orden: (f) => f.curso_orden };
 
 // filas: resultados (oferta, estudiante, RA) completos; notas: notas por criterio de esas rúbricas;
-// ras: catálogo RA1–RA7; meta: % mínimo en Alto o Medio (parámetro del programa).
-const analizar = ({ filas, notas, ras, meta }) => {
+// ras: catálogo RA1–RA7.
+const analizar = ({ filas, notas, ras }) => {
   const us = unidades(filas);
   const [g] = distribucion(us, () => 'programa');
   const vacio = { ...Object.fromEntries(CLAVES_NIVEL.map((n) => [n, 0])), evaluados: 0, promedio: null,
     pct: Object.fromEntries(CLAVES_NIVEL.map((n) => [n, 0])) };
-  const global = resumenGrupo(g ?? vacio, meta);
+  const global = resumenGrupo(g ?? vacio);
 
   const porRAdatos = new Map(distribucion(us, 'ra').map((d) => [d.grupo, d]));
   const porRA = ras.map((r) => ({
-    ...resumenGrupo(porRAdatos.get(r.codigo) ?? { ...vacio, grupo: r.codigo }, meta),
+    ...resumenGrupo(porRAdatos.get(r.codigo) ?? { ...vacio, grupo: r.codigo }),
     grupo: r.codigo, id_ra: r.id_ra, descripcion: r.descripcion,
   }));
   const codigos = ras.map((r) => r.codigo);
-  const porCohorte = filas.length ? evolucion(filas, DIM_COHORTE, codigos, meta) : [];
-  const porPeriodo = filas.length ? evolucion(filas, DIM_PERIODO, codigos, meta) : [];
-  const porCurso = filas.length ? evolucion(filas, DIM_CATALOGO, codigos, meta) : [];
+  const porCohorte = filas.length ? evolucion(filas, DIM_COHORTE, codigos) : [];
+  const porPeriodo = filas.length ? evolucion(filas, DIM_PERIODO, codigos) : [];
+  const porCurso = filas.length ? evolucion(filas, DIM_CATALOGO, codigos) : [];
 
   return {
     global,

@@ -1,6 +1,6 @@
 // Informe PDF de Resultados de Aprendizaje (asesoría 25-nov-2026):
 // incluye los histogramas por cada RA (con las 4 categorías), la gráfica de % satisfactorio
-// frente a la meta y sus tablas de datos subyacentes, sin conclusiones automáticas.
+// (sin meta, 2026-12-08) y sus tablas de datos subyacentes, sin conclusiones automáticas.
 const PDFDocument = require('pdfkit');
 const { NIVELES } = require('../rubrica');
 
@@ -76,7 +76,7 @@ const dibujarHistogramaRA = (doc, ra, x0, y0, ancho, alto) => {
   doc.fillColor(AZUL).font('Helvetica-Bold').fontSize(9.5)
     .text(`${ra.grupo}`, x0 + 8, y0 + 6, { width: ancho - 16, lineBreak: false });
   doc.fillColor(GRIS).font('Helvetica').fontSize(7.2)
-    .text(`${ra.evaluados ?? 0} eval. · Prom. ${nota(ra.promedio)} · ${ra.validacion ?? 'Sin datos'}`, x0 + 8, y0 + 18, { width: ancho - 16 });
+    .text(`${ra.evaluados ?? 0} eval. · Prom. ${nota(ra.promedio)}`, x0 + 8, y0 + 18, { width: ancho - 16 });
 
   const gx = x0 + 26;
   const gy = y0 + 34;
@@ -110,8 +110,8 @@ const dibujarHistogramaRA = (doc, ra, x0, y0, ancho, alto) => {
   doc.restore();
 };
 
-// Gráfica de barras de % satisfactorio por RA frente a la meta (0–100 %).
-const dibujarSatisfactorioPorRA = (doc, porRA, metaPct) => {
+// Gráfica de barras de % satisfactorio (Alto o Medio) por RA (0–100 %).
+const dibujarSatisfactorioPorRA = (doc, porRA) => {
   const alto = 140;
   if (doc.y + alto + 45 > 730) doc.addPage();
   const x0 = MARGEN + 30;
@@ -132,7 +132,7 @@ const dibujarSatisfactorioPorRA = (doc, porRA, metaPct) => {
     const bh = (val / 100) * alto;
     const bx = x0 + i * slot + (slot - anchoBarra) / 2;
     if (r.evaluados > 0 && bh > 0) {
-      doc.fillColor(r.validacion === 'En riesgo' ? COLOR_NIVEL.Insuficiente : COLOR_NIVEL.Medio)
+      doc.fillColor(COLOR_NIVEL.Medio)
         .rect(bx, y0 + alto - bh, anchoBarra, bh).fill();
       doc.fillColor(AZUL).font('Helvetica-Bold').fontSize(7)
         .text(`${Math.round(val)}%`, x0 + i * slot, Math.max(y0 - 2, y0 + alto - bh - 10), { width: slot, align: 'center' });
@@ -140,13 +140,6 @@ const dibujarSatisfactorioPorRA = (doc, porRA, metaPct) => {
     doc.fillColor(GRIS).font('Helvetica').fontSize(7.5)
       .text(r.grupo, x0 + i * slot, y0 + alto + 4, { width: slot, align: 'center' });
   });
-
-  if (metaPct !== null && metaPct !== undefined) {
-    const ym = y0 + alto - (Math.min(100, Math.max(0, metaPct)) / 100) * alto;
-    doc.strokeColor(GRIS).lineWidth(1).dash(3, { space: 3 }).moveTo(x0, ym).lineTo(x0 + ancho, ym).stroke().undash();
-    doc.fillColor(GRIS).font('Helvetica-Bold').fontSize(7)
-      .text(`Meta ${metaPct} %`, x0 + ancho - 65, ym - 9, { width: 65, align: 'right' });
-  }
 
   doc.x = MARGEN;
   doc.y = y0 + alto + 22;
@@ -172,14 +165,11 @@ const resumenFiltros = (filtros = {}) => {
 };
 
 const generarInformePdf = async ({ meta = {}, global = {}, porRA = [], porCohorte = [] }) => {
-  const metaPct = meta.meta_satisfactorio_pct ?? 70;
-  const enRiesgo = porRA.filter((r) => r.validacion === 'En riesgo');
-
   const buffer = await generarPdf((doc) => {
     titulo(
       doc,
       'Informe de Resultados de Aprendizaje (RA)',
-      `Maestría en Ingeniería Electrónica · Universidad de Nariño · Meta satisfactoria: ${metaPct} % · Generado el ${fecha()}\n${resumenFiltros(meta.filtros)}`,
+      `Maestría en Ingeniería Electrónica · Universidad de Nariño · Generado el ${fecha()}\n${resumenFiltros(meta.filtros)}`,
     );
 
     subtitulo(doc, 'Resumen general del programa');
@@ -193,8 +183,6 @@ const generarInformePdf = async ({ meta = {}, global = {}, porRA = [], porCohort
         { indicador: 'Resultados estudiante–RA evaluados', valor: global.evaluados ?? 0 },
         { indicador: '% Satisfactorio (nivel Alto o Medio)', valor: global.evaluados ? pct(global.pct_satisfactorio) : '—' },
         { indicador: 'Promedio general', valor: nota(global.promedio) },
-        { indicador: 'Meta del programa', valor: `${metaPct} %` },
-        { indicador: 'RA en riesgo', valor: enRiesgo.length ? enRiesgo.map((r) => r.grupo).join(', ') : 'Ninguno' },
         { indicador: 'Rúbricas incompletas (excluidas)', valor: meta.rubricas_incompletas ?? 0 },
       ],
     );
@@ -226,7 +214,6 @@ const generarInformePdf = async ({ meta = {}, global = {}, porRA = [], porCohort
         { clave: 'insuficiente', titulo: 'Insuf.', ancho: 0.65, align: 'right' },
         { clave: 'satisfactorio', titulo: '% Satisf.', ancho: 0.9, align: 'right' },
         { clave: 'promedio', titulo: 'Prom.', ancho: 0.7, align: 'right' },
-        { clave: 'validacion', titulo: 'Validación', ancho: 1.1 },
       ],
       porRA.map((r) => ({
         ra: r.grupo,
@@ -237,13 +224,12 @@ const generarInformePdf = async ({ meta = {}, global = {}, porRA = [], porCohort
         insuficiente: r.Insuficiente ?? 0,
         satisfactorio: r.evaluados ? pct(r.pct_satisfactorio) : '—',
         promedio: nota(r.promedio),
-        validacion: r.validacion ?? 'Sin datos',
       })),
     );
 
     if (porRA.length > 0) {
-      subtitulo(doc, '% Satisfactorio por RA frente a la meta');
-      dibujarSatisfactorioPorRA(doc, porRA, metaPct);
+      subtitulo(doc, '% Satisfactorio (nivel Alto o Medio) por RA');
+      dibujarSatisfactorioPorRA(doc, porRA);
     }
 
     if (porCohorte.length > 0) {

@@ -124,7 +124,7 @@ function HistogramasPorRA({ porRA, niveles }) {
             <ChartCard
               key={r.grupo}
               titulo={`${r.grupo} · Distribución por nivel`}
-              subtitulo={`${numero(r.evaluados)} estudiante(s) evaluado(s) · promedio ${r.promedio === null || r.promedio === undefined ? '—' : r.promedio.toFixed(2)} · ${r.validacion}`}
+              subtitulo={`${numero(r.evaluados)} estudiante(s) evaluado(s) · promedio ${r.promedio === null || r.promedio === undefined ? '—' : r.promedio.toFixed(2)}`}
               tabla={tabla}
               altura="h-64"
             >
@@ -137,28 +137,27 @@ function HistogramasPorRA({ porRA, niveles }) {
   )
 }
 
-function SatisfactorioPorRA({ porRA, meta }) {
+function SatisfactorioPorRA({ porRA }) {
   const datos = porRA.filter((r) => r.evaluados).map((r) => ({ ra: r.grupo, pct: r.pct_satisfactorio, evaluados: r.evaluados }))
   const tabla = {
     columnas: [
       { clave: 'grupo', titulo: 'RA' }, { clave: 'evaluados', titulo: 'Evaluados', formato: numero },
       { clave: 'satisfactorio', titulo: 'Alto + Medio', formato: numero }, { clave: 'pct_satisfactorio', titulo: '% satisfactorio', formato: fraccion },
-      { clave: 'promedio', titulo: 'Promedio', formato: (v) => (v === null ? '—' : v.toFixed(2)) }, { clave: 'validacion', titulo: 'Validación' },
+      { clave: 'promedio', titulo: 'Promedio', formato: (v) => (v === null ? '—' : v.toFixed(2)) },
     ],
     filas: porRA,
   }
   return (
-    <ChartCard titulo="% satisfactorio por RA frente a la meta"
-      subtitulo={`Estudiantes en nivel Alto o Medio; la línea marca la meta del ${meta} %`} tabla={tabla} altura="h-80">
+    <ChartCard titulo="% satisfactorio por RA" subtitulo="Estudiantes en nivel Alto o Medio" tabla={tabla} altura="h-80">
       {datos.length === 0 ? <p className="texto-suave">No hay rúbricas completas con estos filtros.</p>
         : <GraficoBarras datos={datos} ejeX="ra" series={[{ clave: 'pct', nombre: '% satisfactorio', color: SERIES[0] }]}
-          formato={fraccion} dominio={[0, 1]} referencia={{ valor: meta / 100, etiqueta: `Meta ${meta} %` }} />}
+          formato={fraccion} dominio={[0, 1]} />}
     </ChartCard>
   )
 }
 
 // Serie de % satisfactorio (programa y cada RA) a lo largo de promociones o semestres.
-function Evolucion({ titulo, subtitulo, serie, ras, meta, eje }) {
+function Evolucion({ titulo, subtitulo, serie, ras, eje }) {
   const conDatos = ras.filter((r) => serie.some((s) => s.ra[r]))
   const series = [
     { clave: 'programa', nombre: 'Programa', color: SERIES[0] },
@@ -177,8 +176,7 @@ function Evolucion({ titulo, subtitulo, serie, ras, meta, eje }) {
     <ChartCard titulo={titulo} subtitulo={subtitulo} tabla={tabla} altura="h-80">
       {datos.length === 0 ? <p className="texto-suave">No hay rúbricas completas con estos filtros.</p>
         : datos.length === 1 ? <p className="texto-suave">Solo hay datos de {datos[0].grupo}: se necesitan al menos dos para ver la evolución (use «Ver tabla»).</p>
-          : <GraficoLineas datos={datos} ejeX="grupo" series={series} formato={fraccion} dominio={[0, 1]} conectarVacios
-            referencia={{ valor: meta / 100, etiqueta: `Meta ${meta} %` }} />}
+          : <GraficoLineas datos={datos} ejeX="grupo" series={series} formato={fraccion} dominio={[0, 1]} conectarVacios />}
     </ChartCard>
   )
 }
@@ -251,7 +249,6 @@ export default function AnalisisRAPage() {
   if (!d) return null
 
   const { meta, global } = d
-  const metaPct = meta.meta_satisfactorio_pct
   const niveles = meta.niveles
   const ras = d.porRA.map((r) => r.grupo)
   const opcionesCohorte = [...(cohortes.data ?? [])].sort((a, b) => (a.periodo_inicio < b.periodo_inicio ? -1 : 1))
@@ -262,7 +259,6 @@ export default function AnalisisRAPage() {
   const opcionesRA = d.porRA.map((r) => ({ valor: String(r.id_ra), etiqueta: r.grupo }))
   const cambiar = (campo) => (valor) => setF((x) => ({ ...x, [campo]: valor }))
   const elegirPestana = (id) => setParams((p) => { const n = new URLSearchParams(p); n.set('pestana', id); return n }, { replace: true })
-  const enRiesgo = d.porRA.filter((r) => r.validacion === 'En riesgo')
 
   const exportar = async () => {
     setExportando(true)
@@ -297,7 +293,7 @@ export default function AnalisisRAPage() {
           </div>
           <h1 className="mt-1 font-display text-headline-lg text-primary">Análisis del programa</h1>
           <p className="max-w-3xl text-body-md text-on-surface-variant">
-            Distribución de los estudiantes en los niveles de la rúbrica, cumplimiento de la meta del {metaPct} % y su evolución
+            Distribución de los estudiantes en los niveles de la rúbrica, el % en nivel Alto o Medio y su evolución
             entre promociones y semestres. La unidad es el resultado de un estudiante en un RA (promedio de sus rúbricas completas).
           </p>
         </div>
@@ -340,16 +336,13 @@ export default function AnalisisRAPage() {
 
       {activo === 'resumen' && (
         <>
-          <section className="grid grid-cols-1 gap-gutter sm:grid-cols-2 lg:grid-cols-4" aria-label="Indicadores">
+          <section className="grid grid-cols-1 gap-gutter sm:grid-cols-2 lg:grid-cols-3" aria-label="Indicadores">
             <TarjetaKpi etiqueta="Satisfactorio del programa" valor={global.evaluados ? porcentaje(global.pct_satisfactorio) : '—'} icono="military_tech" destacado>
               <BarraProgreso fraccion={global.pct_satisfactorio ?? 0} />
-              <p className="mt-2 text-body-sm text-on-surface-variant">Nivel Alto o Medio · meta {metaPct} %</p>
+              <p className="mt-2 text-body-sm text-on-surface-variant">Resultados en nivel Alto o Medio</p>
             </TarjetaKpi>
             <TarjetaKpi etiqueta="Resultados evaluados" valor={numero(global.evaluados)} icono="groups">
               <Insignia>Promedio {global.promedio === null ? '—' : global.promedio.toFixed(2)}</Insignia>
-            </TarjetaKpi>
-            <TarjetaKpi etiqueta="RA en riesgo" valor={numero(enRiesgo.length)} icono="warning">
-              <Insignia tono={enRiesgo.length ? 'acento' : 'neutro'}>{enRiesgo.length ? enRiesgo.map((r) => r.grupo).join(', ') : 'Ninguno'}</Insignia>
             </TarjetaKpi>
             <TarjetaKpi etiqueta="Rúbricas incompletas" valor={numero(meta.rubricas_incompletas)} icono="pending_actions">
               <p className="text-body-sm text-on-surface-variant">No cuentan hasta que el docente registre todos los criterios.</p>
@@ -358,16 +351,16 @@ export default function AnalisisRAPage() {
           <HistogramasPorRA porRA={f.ra ? d.porRA.filter((r) => String(r.id_ra) === f.ra) : d.porRA} niveles={niveles} />
           <div className="grid grid-cols-1 gap-gutter xl:grid-cols-2">
             <Histograma bins={d.histograma} niveles={niveles} />
-            <SatisfactorioPorRA porRA={d.porRA} meta={metaPct} />
+            <SatisfactorioPorRA porRA={d.porRA} />
           </div>
         </>
       )}
 
       {activo === 'evolucion' && (
         <>
-          <Evolucion titulo="% satisfactorio por promoción" eje="Promoción" serie={d.porCohorte} ras={ras} meta={metaPct}
+          <Evolucion titulo="% satisfactorio por promoción" eje="Promoción" serie={d.porCohorte} ras={ras}
             subtitulo="Nivel Alto o Medio del programa y de cada RA; la leyenda muestra u oculta cada serie" />
-          <Evolucion titulo="% satisfactorio por semestre académico" eje="Semestre académico" serie={d.porPeriodo} ras={ras} meta={metaPct}
+          <Evolucion titulo="% satisfactorio por semestre académico" eje="Semestre académico" serie={d.porPeriodo} ras={ras}
             subtitulo="Cursos evaluados en cada semestre académico (cada curso se califica al final de su semestre)" />
           <div className="grid grid-cols-1 gap-gutter xl:grid-cols-2">
             <NivelesPorGrupo titulo="Niveles por promoción" serie={d.porCohorte} niveles={niveles} eje="Promoción" />
@@ -378,17 +371,16 @@ export default function AnalisisRAPage() {
 
       {activo === 'cursos' && (
         <>
-          <ChartCard titulo="% satisfactorio por curso del plan" subtitulo={`Nivel Alto o Medio en los RA que evalúa cada curso; la línea marca la meta del ${metaPct} %`}
+          <ChartCard titulo="% satisfactorio por curso del plan" subtitulo="Nivel Alto o Medio en los RA que evalúa cada curso"
             altura="h-96" tabla={{
               columnas: [{ clave: 'etiqueta', titulo: 'Curso' }, { clave: 'evaluados', titulo: 'Evaluados', formato: numero },
                 { clave: 'pct_satisfactorio', titulo: '% satisfactorio', formato: fraccion },
-                { clave: 'promedio', titulo: 'Promedio', formato: (v) => v.toFixed(2) }, { clave: 'validacion', titulo: 'Validación' }],
+                { clave: 'promedio', titulo: 'Promedio', formato: (v) => v.toFixed(2) }],
               filas: d.porCurso,
             }}>
             {d.porCurso.length === 0 ? <p className="texto-suave">No hay rúbricas completas con estos filtros.</p>
               : <GraficoBarras horizontal anchoEtiquetas={220} datos={d.porCurso.map((c) => ({ curso: c.etiqueta, pct: c.pct_satisfactorio }))}
-                ejeX="curso" series={[{ clave: 'pct', nombre: '% satisfactorio', color: SERIES[0] }]} formato={fraccion} dominio={[0, 1]}
-                referencia={{ valor: metaPct / 100, etiqueta: `Meta ${metaPct} %` }} />}
+                ejeX="curso" series={[{ clave: 'pct', nombre: '% satisfactorio', color: SERIES[0] }]} formato={fraccion} dominio={[0, 1]} />}
           </ChartCard>
           <TablaCriterios criterios={d.criterios} niveles={niveles} />
         </>
@@ -397,7 +389,7 @@ export default function AnalisisRAPage() {
       <details className="rounded-xl bg-surface-container-low p-space-md text-body-sm text-on-surface-variant">
         <summary className="cursor-pointer font-semibold text-primary">Cómo se calcula</summary>
         <ul className="mt-2 list-disc pl-5">
-          <li>Satisfactorio = nivel Alto o Medio de la rúbrica institucional; un RA cumple si alcanza la meta del {metaPct} % (parámetro del programa).</li>
+          <li>Satisfactorio = nivel Alto o Medio de la rúbrica institucional. No se fija una meta: ningún documento del programa la establece; Coordinación interpreta los resultados.</li>
           <li>Un estudiante cuenta una vez por RA (promedio de sus rúbricas completas); por promoción, semestre o curso, una vez en cada grupo.</li>
           <li>Rúbricas con notas parciales no cuentan hasta completarse ({numero(meta.rubricas_incompletas)} con estos filtros).</li>
         </ul>

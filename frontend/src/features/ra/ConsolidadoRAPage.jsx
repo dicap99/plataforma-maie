@@ -101,21 +101,6 @@ const depurar = (f, orden, ctx) => {
   return limpio
 }
 
-const VALIDACION = {
-  Cumple: { icono: 'check_circle', clase: 'bg-surface-container-high text-on-primary-fixed-variant' },
-  'En riesgo': { icono: 'warning', clase: 'bg-error-container text-on-error-container' },
-  'Sin datos': { icono: 'remove', clase: 'bg-surface-container text-on-surface-variant' },
-}
-
-function Validacion({ estado }) {
-  const v = VALIDACION[estado] ?? VALIDACION['Sin datos']
-  return (
-    <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-label-sm font-bold ${v.clase}`}>
-      <Icono nombre={v.icono} className="text-[14px]" /> {estado}
-    </span>
-  )
-}
-
 function Selector({ etiqueta, valor, onChange, opciones, todos = 'Todos', disabled = false, ayuda }) {
   return (
     <label className="flex min-w-48 flex-1 flex-col gap-1 text-label-sm font-semibold uppercase text-on-surface-variant">
@@ -222,7 +207,8 @@ function Seccion({ titulo, subtitulo, acciones, children }) {
 
 const CABECERA = 'bg-surface-container-low text-label-sm uppercase tracking-wider text-on-surface-variant'
 
-// Matriz del mockup: una fila por grupo con % por nivel, promedio y validación contra la meta.
+// Matriz del mockup: una fila por grupo con % por nivel, promedio y % en Alto o Medio (sin meta ni validación,
+// decisión del usuario 2026-12-08: ningún documento del programa fija una meta).
 function Matriz({ filas, primera, descripcion = false }) {
   return (
     <div className="overflow-x-auto">
@@ -237,7 +223,7 @@ function Matriz({ filas, primera, descripcion = false }) {
             <th className="px-4 py-3">Básico</th>
             <th className="px-4 py-3">Insuficiente</th>
             <th className="px-4 py-3 text-center">Promedio</th>
-            <th className="px-4 py-3 text-center">Validación</th>
+            <th className="px-4 py-3 text-center">Alto o Medio</th>
           </tr>
         </thead>
         <tbody>
@@ -260,7 +246,7 @@ function Matriz({ filas, primera, descripcion = false }) {
                 <td key={n} className="px-4 py-3 text-on-surface-variant">{r.evaluados ? porcentaje(r.pct[n]) : '—'}</td>
               ))}
               <td className="px-4 py-3 text-center">{r.promedio === null || r.promedio === undefined ? '—' : r.promedio.toFixed(2)}</td>
-              <td className="px-4 py-3 text-center"><Validacion estado={r.validacion} /></td>
+              <td className="px-4 py-3 text-center font-bold">{r.evaluados ? porcentaje((r.pct.Alto ?? 0) + (r.pct.Medio ?? 0)) : '—'}</td>
             </tr>
           ))}
           {filas.length === 0 && <tr><td colSpan={9} className="px-4 py-3 texto-suave">No hay rúbricas completas con estos filtros.</td></tr>}
@@ -548,18 +534,13 @@ export default function ConsolidadoRAPage() {
       </header>
 
       <ErrorApi error={errorExportar} />
-      <section className="grid grid-cols-1 gap-gutter sm:grid-cols-2 lg:grid-cols-4" aria-label="Indicadores del programa">
-        <TarjetaKpi etiqueta="Cumplimiento RA del programa" valor={meta.cumplimiento === null ? '—' : porcentaje(meta.cumplimiento)} icono="military_tech" destacado>
+      <section className="grid grid-cols-1 gap-gutter sm:grid-cols-2 lg:grid-cols-3" aria-label="Indicadores del programa">
+        <TarjetaKpi etiqueta="Nivel Alto o Medio" valor={meta.cumplimiento === null ? '—' : porcentaje(meta.cumplimiento)} icono="military_tech" destacado>
           <BarraProgreso fraccion={meta.cumplimiento} />
-          <p className="mt-2 text-body-sm text-on-surface-variant">% en nivel Alto o Medio · meta {meta.meta_satisfactorio_pct} %</p>
+          <p className="mt-2 text-body-sm text-on-surface-variant">% de resultados estudiante–RA en nivel Alto o Medio</p>
         </TarjetaKpi>
         <TarjetaKpi etiqueta="Estudiantes evaluados" valor={numero(meta.estudiantes_evaluados)} icono="groups">
           <Insignia>{numero(meta.unidades)} resultados estudiante–RA</Insignia>
-        </TarjetaKpi>
-        <TarjetaKpi etiqueta="RA en riesgo" valor={numero(meta.ras_en_riesgo)} icono="warning">
-          <Insignia tono={meta.ras_en_riesgo ? 'acento' : 'neutro'}>
-            {meta.ras_en_riesgo ? porRAGeneral.filter((r) => r.validacion === 'En riesgo').map((r) => r.grupo).join(', ') : 'Todos cumplen o sin datos'}
-          </Insignia>
         </TarjetaKpi>
         <TarjetaKpi etiqueta="Rúbricas incompletas" valor={numero(meta.rubricas_incompletas)} icono="pending_actions">
           <p className="text-body-sm text-on-surface-variant">No cuentan hasta que el docente registre todos los criterios.</p>
@@ -613,7 +594,7 @@ export default function ConsolidadoRAPage() {
         <>
           <Histograma titulo="Distribución por nivel · resultado de aprendizaje" filas={verRA(datos.porRA)} niveles={niveles} eje="RA" />
           <Seccion titulo="Matriz de medición de resultados de aprendizaje"
-            subtitulo={`Un RA cumple cuando al menos el ${meta.meta_satisfactorio_pct} % de los evaluados queda en nivel Alto o Medio.`}>
+            subtitulo="Porcentaje de los evaluados en cada nivel de la rúbrica institucional.">
             <Matriz filas={verRA(datos.porRA)} primera="Código" descripcion />
           </Seccion>
           {raElegido && desglose.data && (

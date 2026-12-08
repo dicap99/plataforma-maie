@@ -153,7 +153,6 @@ module.exports = ({ exito, errores, cuerpo, roles, ref, PERIODO }) => {
         pct: { type: 'object', properties: Object.fromEntries(CLAVES_NIVEL.map((n) => [n, { type: 'number', description: 'Fracción 0–1' }])) },
         promedio: { type: 'number', nullable: true },
         detalle: { type: 'object', description: 'Solo con agrupar=estudiante: { RAx: { total, nivel } }' },
-        validacion: { type: 'string', enum: ['Cumple', 'En riesgo', 'Sin datos'] },
       },
     },
     ReporteRA: {
@@ -163,10 +162,10 @@ module.exports = ({ exito, errores, cuerpo, roles, ref, PERIODO }) => {
           type: 'object',
           properties: {
             agrupar: { type: 'string', enum: AGRUPACIONES }, filtros: { type: 'object' }, niveles: { type: 'array', items: ref('Nivel') },
-            meta_satisfactorio_pct: { type: 'number' }, estudiantes_evaluados: { type: 'integer' },
+            estudiantes_evaluados: { type: 'integer' },
             unidades: { type: 'integer', description: 'Resultados estudiante–RA' },
             cumplimiento: { type: 'number', nullable: true, description: 'Fracción en Alto o Medio' },
-            ras_en_riesgo: { type: 'integer' }, rubricas_incompletas: { type: 'integer' },
+            rubricas_incompletas: { type: 'integer' },
           },
         },
         porRA: { type: 'array', items: ref('FilaDistribucion'), description: 'Siempre RA1–RA7' },
@@ -360,7 +359,7 @@ module.exports = ({ exito, errores, cuerpo, roles, ref, PERIODO }) => {
       get: {
         tags: [TAG_RA], summary: 'Análisis del programa',
         description: 'Estadísticas agregadas con los mismos filtros del consolidado: histograma de notas estudiante–RA (intervalos de 0,5), ' +
-          '% satisfactorio (Alto + Medio) frente a la meta por RA, evolución por promoción y por semestre académico, desempeño por curso del plan, ' +
+          '% satisfactorio (Alto + Medio) por RA (sin meta ni validación), evolución por promoción y por semestre académico, desempeño por curso del plan, ' +
           'y desempeño de cada criterio de rúbrica ordenado del promedio más bajo al más alto. Sin conclusiones automáticas. ' +
           '`meta.calificacion_pendiente`: semestres con la calificación abierta y cursos sin todas sus notas (dentro de los filtros), ' +
           'para avisar que el análisis de esos cursos es parcial. ' +
@@ -383,7 +382,7 @@ module.exports = ({ exito, errores, cuerpo, roles, ref, PERIODO }) => {
     '/ra/reportes/informe.pdf': {
       get: {
         tags: [TAG_RA], summary: 'Informe PDF con histogramas por RA y tablas',
-        description: `Genera el informe PDF con las gráficas por RA, sus tablas consolidadas y el % satisfactorio frente a la meta (sin conclusiones automáticas). ${roles(['coordinador'])}`,
+        description: `Genera el informe PDF con las gráficas por RA, sus tablas consolidadas y el % satisfactorio (Alto o Medio) por RA (sin meta ni conclusiones automáticas). ${roles(['coordinador'])}`,
         parameters: filtrosReporte,
         responses: {
           200: { description: 'Informe PDF', content: { 'application/pdf': { schema: { type: 'string', format: 'binary' } } } },

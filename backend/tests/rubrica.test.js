@@ -92,9 +92,7 @@ describe('Rúbricas RA — consolidación y distribución (RF-RA-04)', () => {
     expect(ra2).toMatchObject({ grupo: 'RA2', Medio: 1, evaluados: 1 });
   });
 
-  it('valida un RA contra la meta de % en Alto o Medio', () => {
-    expect(r.validacion({ Alto: 5, Medio: 2, evaluados: 10 }, 70)).toBe('Cumple');
-    expect(r.validacion({ Alto: 5, Medio: 1, evaluados: 10 }, 70)).toBe('En riesgo');
-    expect(r.validacion({ evaluados: 0 }, 70)).toBe('Sin datos');
+  it('no valida RA contra una meta (sin respaldo documental, 2026-12-08)', () => {
+    expect(r).not.toHaveProperty('validacion');
   });
 });

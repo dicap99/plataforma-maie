@@ -3,14 +3,16 @@
 // Unidad de análisis: el nivel de un estudiante en un RA (promedio de sus rúbricas completas dentro
 // de los filtros). Agrupado por curso o por módulo, la unidad se toma dentro de cada grupo.
 const ExcelJS = require('exceljs');
-const { NIVELES, CLAVES_NIVEL, agruparUnidades, distribucion, validacion, nivelDeNota } = require('../rubrica');
+const { NIVELES, CLAVES_NIVEL, agruparUnidades, distribucion, nivelDeNota } = require('../rubrica');
 const repository = require('./reportes.repository');
 const { analizar } = require('./analisis');
 const { generarInformePdf } = require('./informePdf');
 const periodosRepository = require('../periodos/periodos.repository');
 const avance = require('../periodos/avance');
 
-const META_POR_DEFECTO = 70;
+// Sin meta de cumplimiento ni validación «Cumple / En riesgo» (decisión del usuario, 2026-12-08): ningún
+// documento del programa fija una meta; se informa el % de estudiantes en nivel Alto o Medio y Coordinación
+// lo interpreta.
 
 // Cómo se agrupa cada reporte: clave del grupo, etiqueta legible y criterio de orden.
 const DIMENSIONES = {
@@ -49,13 +51,13 @@ const comparar = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const unidades = (filas, dimension) =>
   agruparUnidades(filas, (f) => `${dimension.grupo(f)}|${f.id_estudiante}|${f.id_ra}`);
 
-const tabla = (filas, dimension, meta) => {
+const tabla = (filas, dimension) => {
   const us = unidades(filas, dimension).map((u) => ({ ...u, _grupo: dimension.grupo(u) }));
   const base = new Map(us.map((u) => [u._grupo, u]));
   return distribucion(us, '_grupo')
     .map((d) => {
       const u = base.get(d.grupo);
-      return { ...d, etiqueta: dimension.etiqueta(u), _orden: dimension.orden(u), validacion: validacion(d, meta) };
+      return { ...d, etiqueta: dimension.etiqueta(u), _orden: dimension.orden(u) };
     })
     .sort((a, b) => comparar(a._orden, b._orden))
     .map(({ _orden, ...d }) => d);
@@ -64,22 +66,18 @@ const tabla = (filas, dimension, meta) => {
 const consultar = async (query) => {
   const agrupar = query.agrupar ?? 'ra';
   const filtros = filtrosDe(query);
-  const [todas, ras, metaBD] = await Promise.all([
-    repository.resultados(filtros), repository.listRA(), repository.metaSatisfactorio(),
-  ]);
-  const meta = Number(metaBD ?? META_POR_DEFECTO);
+  const [todas, ras] = await Promise.all([repository.resultados(filtros), repository.listRA()]);
   const completas = todas.filter((f) => f.completo);
 
   // Matriz por RA (siempre las 7 filas, aunque no tengan datos), como en el mockup del coordinador.
-  const porRAconDatos = new Map(tabla(completas, DIMENSIONES.ra, meta).map((d) => [d.grupo, d]));
+  const porRAconDatos = new Map(tabla(completas, DIMENSIONES.ra).map((d) => [d.grupo, d]));
   const vacio = { ...Object.fromEntries(CLAVES_NIVEL.map((n) => [n, 0])), evaluados: 0, promedio: null,
     pct: Object.fromEntries(CLAVES_NIVEL.map((n) => [n, 0])) };
   const porRA = ras.map((r) => ({
     ...vacio, ...porRAconDatos.get(r.codigo), grupo: r.codigo, etiqueta: r.codigo, id_ra: r.id_ra, descripcion: r.descripcion,
-    validacion: porRAconDatos.get(r.codigo)?.validacion ?? 'Sin datos',
   }));
 
-  let filas = agrupar === 'ra' ? porRA : tabla(completas, DIMENSIONES[agrupar], meta);
+  let filas = agrupar === 'ra' ? porRA : tabla(completas, DIMENSIONES[agrupar]);
   if (agrupar === 'estudiante') {
     // Nota y nivel de cada estudiante en cada RA, para la tabla estudiante × RA.
     const detalle = new Map();
@@ -98,11 +96,9 @@ const consultar = async (query) => {
       agrupar,
       filtros: { ...filtros },
       niveles: NIVELES,
-      meta_satisfactorio_pct: meta,
       estudiantes_evaluados: new Set(completas.map((f) => f.id_estudiante)).size,
       unidades: unidadesRA.length,
       cumplimiento: unidadesRA.length ? logro / unidadesRA.length : null,
-      ras_en_riesgo: porRA.filter((r) => r.validacion === 'En riesgo').length,
       rubricas_incompletas: todas.length - completas.length,
     },
     porRA,
@@ -136,7 +132,6 @@ const COLUMNAS_DISTRIBUCION = [
   ...NIVELES.map((n) => ({ clave: n.nivel, titulo: n.etiqueta })),
   ...NIVELES.map((n) => ({ clave: `pct_${n.nivel}`, titulo: `% ${n.etiqueta}`, formato: '0.0%' })),
   { clave: 'promedio', titulo: 'Promedio', formato: '0.00' },
-  { clave: 'validacion', titulo: 'Validación' },
 ];
 const aplanar = (d) => ({ ...d, ...Object.fromEntries(CLAVES_NIVEL.map((n) => [`pct_${n}`, d.pct[n]])) });
 
@@ -148,19 +143,18 @@ module.exports = {
   // Análisis del programa (estadísticas agregadas con los mismos filtros del consolidado).
   async analisis({ query }) {
     const filtros = filtrosDe(query);
-    const [todas, notas, ras, metaBD, abiertos] = await Promise.all([
-      repository.resultados(filtros), repository.notasCompletas(filtros), repository.listRA(), repository.metaSatisfactorio(),
+    const [todas, notas, ras, abiertos] = await Promise.all([
+      repository.resultados(filtros), repository.notasCompletas(filtros), repository.listRA(),
       periodosRepository.avanceAbiertos(),
     ]);
-    const meta = Number(metaBD ?? META_POR_DEFECTO);
     const completas = todas.filter((f) => f.completo);
     return {
       meta: {
-        filtros: { ...filtros }, niveles: NIVELES, meta_satisfactorio_pct: meta, rubricas_incompletas: todas.length - completas.length,
+        filtros: { ...filtros }, niveles: NIVELES, rubricas_incompletas: todas.length - completas.length,
         // Semestres con la calificación abierta y cursos sin todas sus notas: el análisis de esos cursos es parcial.
         calificacion_pendiente: avance.filtrar(avance.resumir(abiertos), filtros),
       },
-      ...analizar({ filas: completas, notas, ras, meta }),
+      ...analizar({ filas: completas, notas, ras }),
     };
   },
 

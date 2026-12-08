@@ -45,45 +45,45 @@ describe('Desempeño por criterio de la rúbrica', () => {
 
 describe('analizar: agregados del programa', () => {
   it('sin datos no inventa cifras', () => {
-    const r = analizar({ filas: [], notas: [], ras: RAS, meta: 70 });
+    const r = analizar({ filas: [], notas: [], ras: RAS });
     expect(r.global.evaluados).toBe(0);
     expect(r.porRA.map((x) => x.evaluados)).toEqual([0, 0, 0]);
-    expect(r.porRA.every((x) => x.validacion === 'Sin datos')).toBe(true);
+    expect(r.porRA.every((x) => !('validacion' in x))).toBe(true);
     expect(r.histograma.every((b) => b.estudiantes === 0)).toBe(true);
     expect([r.porCohorte, r.porPeriodo, r.porCurso, r.criterios]).toEqual([[], [], [], []]);
     expect(r).not.toHaveProperty('conclusiones');
   });
 
-  it('consolida al estudiante por RA, compara con la meta y agrupa por promoción, semestre y curso', () => {
+  it('consolida al estudiante por RA, calcula el % satisfactorio y agrupa por promoción, semestre y curso', () => {
     const filas = [
-      // RA1: 6 estudiantes; 5 satisfactorios (83 %) → cumple
+      // RA1: 6 estudiantes; 5 satisfactorios (83 %)
       ...[4.8, 4.6, 4.0, 3.6, 3.9, 2.0].map((t) => fila(t, { ra: 'RA1' })),
-      // RA2: 5 estudiantes; 2 satisfactorios (40 %) → en riesgo
+      // RA2: 5 estudiantes; 2 satisfactorios (40 %)
       ...[4.5, 3.5, 3.2, 3.0, 2.5].map((t) => fila(t, { ra: 'RA2', cohorte: 2, periodo: '2025-B' })),
       // El mismo estudiante en dos cursos con RA1: cuenta una vez con el promedio (4.0 y 2.0 → 3.0, Básico)
       fila(4.0, { ra: 'RA1', est: 'x', catalogo: 1 }), fila(2.0, { ra: 'RA1', est: 'x', catalogo: 2 }),
     ];
-    const r = analizar({ filas, notas: [], ras: RAS, meta: 70 });
+    const r = analizar({ filas, notas: [], ras: RAS });
     expect(r.global).toMatchObject({ evaluados: 12, satisfactorio: 7 });
     const [ra1, ra2, ra3] = r.porRA;
-    expect(ra1).toMatchObject({ evaluados: 7, Basico: 1, satisfactorio: 5, validacion: 'Cumple' });
-    expect(ra2).toMatchObject({ evaluados: 5, satisfactorio: 2, validacion: 'En riesgo' });
-    expect(ra3).toMatchObject({ evaluados: 0, validacion: 'Sin datos' });
+    expect(ra1).toMatchObject({ evaluados: 7, Basico: 1, satisfactorio: 5 });
+    expect(ra2).toMatchObject({ evaluados: 5, satisfactorio: 2 });
+    expect(ra3).toMatchObject({ evaluados: 0 });
     // Por curso del plan el estudiante «x» cuenta una vez en cada curso
     expect(r.porCurso.map((c) => c.evaluados)).toEqual([12, 1]);
     expect(r.porCohorte.map((c) => c.etiqueta)).toEqual(['Promoción I', 'Promoción II']);
     expect(r.porCohorte[0].ra.RA1).toMatchObject({ evaluados: 7 });
     expect(r.porPeriodo.map((c) => c.grupo)).toEqual(['2025-A', '2025-B']);
 
-    expect(r.global.pct_satisfactorio).toBeCloseTo(7 / 12); // 58,3 % < 70 %
-    expect(r.porCohorte.map((c) => c.validacion)).toEqual(['Cumple', 'En riesgo']);
+    expect(r.global.pct_satisfactorio).toBeCloseTo(7 / 12); 
+    expect(r.porCohorte.every((c) => !('validacion' in c))).toBe(true);
   });
 });
 
 describe('generarInformePdf (Módulo 2)', () => {
   it('genera un PDF válido con histogramas por RA y tablas tanto con datos como vacío', async () => {
-    const vacio = analizar({ filas: [], notas: [], ras: RAS, meta: 70 });
-    const pdfVacio = await generarInformePdf({ meta: { meta_satisfactorio_pct: 70, rubricas_incompletas: 0, filtros: {} }, ...vacio });
+    const vacio = analizar({ filas: [], notas: [], ras: RAS });
+    const pdfVacio = await generarInformePdf({ meta: { rubricas_incompletas: 0, filtros: {} }, ...vacio });
     expect(pdfVacio.tipo).toBe('application/pdf');
     expect(pdfVacio.nombreArchivo).toMatch(/^Informe_RA_MaIE_\d{4}-\d{2}-\d{2}\.pdf$/);
     expect(pdfVacio.buffer.subarray(0, 5).toString()).toBe('%PDF-');
@@ -92,9 +92,8 @@ describe('generarInformePdf (Módulo 2)', () => {
       filas: [4.8, 4.1, 3.2, 2.1].map((t, i) => fila(t, { ra: `RA${(i % 3) + 1}` })),
       notas: [],
       ras: RAS,
-      meta: 70,
     });
-    const pdfDatos = await generarInformePdf({ meta: { meta_satisfactorio_pct: 70, rubricas_incompletas: 1, filtros: { cohorte: 1 } }, ...conDatos });
+    const pdfDatos = await generarInformePdf({ meta: { rubricas_incompletas: 1, filtros: { cohorte: 1 } }, ...conDatos });
     expect(pdfDatos.buffer.subarray(0, 5).toString()).toBe('%PDF-');
     expect(pdfDatos.buffer.length).toBeGreaterThan(1000);
   });
