@@ -81,7 +81,7 @@ export default function ContratacionesOpsPanel({ recurso, cohortes }) {
         <table className="text-body-sm">
           <thead>
             <tr>
-              <th>Semestre</th><th>Contratista</th><th>Objeto (curso o actividad)</th><th>Promoción</th>
+              <th>Semestre</th><th>Contratista</th><th>Objeto (curso o actividad)</th>
               <th>N.° de contrato</th><th>Inicio</th><th>Terminación</th><th className="num">Valor (COP)</th>
               <th><span className="sr-only">Acciones</span></th>
             </tr>
@@ -95,7 +95,7 @@ export default function ContratacionesOpsPanel({ recurso, cohortes }) {
               return [
                 ...registrados.map((c) => (
                   <tr key={`c-${c.id_contrato ?? `${c.periodo}-${c.contratista}`}`}>
-                    <td>{c.periodo}</td><td>{c.contratista}</td><td>{c.objeto}</td><td>{c.cohorte ?? celdaVacia}</td>
+                    <td>{c.periodo}</td><td>{c.contratista}</td><td>{c.objeto}</td>
                     <td>{c.numero_contrato ?? celdaVacia}</td><td>{c.fecha_inicio?.slice(0, 10) ?? celdaVacia}</td>
                     <td>{c.fecha_fin?.slice(0, 10) ?? celdaVacia}</td><td className="num">{pesos(c.valor)}</td>
                     <td className="acciones whitespace-nowrap">
@@ -107,7 +107,7 @@ export default function ContratacionesOpsPanel({ recurso, cohortes }) {
                 ...Array.from({ length: faltan }, (_, i) => (
                   <tr key={`v-${p}-${i}`} className="text-slate-400">
                     <td>{p}</td>
-                    <td colSpan={6} className="italic">Contrato {registrados.length + i + 1} de {hojaP.n_ops} · por registrar</td>
+                    <td colSpan={5} className="italic">Contrato {registrados.length + i + 1} de {hojaP.n_ops} · por registrar</td>
                     <td className="num">{celdaVacia}</td>
                     <td className="acciones">
                       <button type="button" className="btn-enlace" onClick={() => setEditando({ nuevo: { periodo: p } })}>Registrar</button>
@@ -115,7 +115,7 @@ export default function ContratacionesOpsPanel({ recurso, cohortes }) {
                   </tr>
                 )),
                 <tr key={`t-${p}`} className="bg-slate-50 font-semibold">
-                  <td colSpan={7}>
+                  <td colSpan={6}>
                     Total {p}{hojaP ? ` · ${hojaP.n_ops} OPS reportadas` : ''}
                     {registrados.length > 0 && <span className="font-normal text-on-surface-variant"> · registrado: {pesos(sumaRegistrada)}</span>}
                   </td>
@@ -124,12 +124,12 @@ export default function ContratacionesOpsPanel({ recurso, cohortes }) {
                 </tr>,
               ]
             })}
-            {periodos.length === 0 && <tr><td colSpan={9} className="texto-suave">No hay contrataciones OPS reportadas ni registradas.</td></tr>}
+            {periodos.length === 0 && <tr><td colSpan={8} className="texto-suave">No hay contrataciones OPS reportadas ni registradas.</td></tr>}
           </tbody>
           {periodos.length > 0 && (
             <tfoot>
               <tr className="font-bold">
-                <td colSpan={7}>Total reportado ({periodos.length} semestres)</td>
+                <td colSpan={6}>Total reportado ({periodos.length} semestres)</td>
                 <td className="num">{pesos(totalReportado)}</td>
                 <td />
               </tr>

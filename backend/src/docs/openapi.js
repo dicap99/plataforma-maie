@@ -57,7 +57,11 @@ const esquemasRecurso = (recurso) => {
     recurso.llave.filter((k) => !propiedades[k]).map((k) => [k, LLAVES_GENERADAS[k]]),
   );
   return {
-    [`${nombre}Entrada`]: { type: 'object', required: requeridos, properties: propiedades },
+    // Los campos `noEditable` (p. ej. graduados) no se envían: la API los ignora.
+    [`${nombre}Entrada`]: {
+      type: 'object', required: requeridos,
+      properties: Object.fromEntries(Object.entries(propiedades).filter(([k]) => !recurso.campos.find((c) => c.name === k)?.noEditable)),
+    },
     [nombre]: {
       type: 'object',
       properties: {

@@ -10,7 +10,6 @@ const datos = {
     { clave: 'pct_transferencia_viis', valor: 5 },
     { clave: 'pct_fondo_investigaciones', valor: 50 },
     { clave: 'pct_unidad_academica', valor: 30 },
-    { clave: 'creditos_semestre_1', valor: 12 },
   ],
   cohortes: [
     cohorte(1, 'I', { inscritos: 12, matriculados: 11, aprobados_sem1: 9, aprobados_sem2: 9, aprobados_sem3: 9, egresados: 9, graduados: 9 }),
@@ -91,7 +90,7 @@ describe('Estadísticas administrativas (RF-ADM-05)', () => {
     expect(s1.n_cursos).toBe(6);
     cerca(s1.relacion_udenar_externos, 4 / 7);
     cerca(s1.relacion_docentes_cursos, 11 / 6);
-    expect(s1.creditos).toBe(12);
+    expect(s1).not.toHaveProperty('creditos'); // sin créditos fijos (se calculan de la oferta registrada)
   });
 
   it('distribuye el saldo con los porcentajes parametrizados y omite saldos negativos', () => {

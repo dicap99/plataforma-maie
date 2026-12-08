@@ -23,7 +23,8 @@ describe('Documentación OpenAPI', () => {
 
   it('marca obligatorios según la definición del recurso', () => {
     const esquema = openapi.components.schemas.CohortesEntrada;
-    expect(esquema.required).toEqual(expect.arrayContaining(['nombre', 'periodo_inicio', 'graduados']));
+    expect(esquema.required).toEqual(expect.arrayContaining(['nombre', 'periodo_inicio', 'matriculados']));
+    expect(esquema.properties).not.toHaveProperty('graduados'); // se calcula de las tesis (no editable)
     expect(esquema.properties.periodo_inicio.pattern).toBe('^\\d{4}-[AB]$');
   });
 

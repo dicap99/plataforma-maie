@@ -8,7 +8,10 @@ const id = (nombre) => `"${nombre.replace(/"/g, '""')}"`;
 const crudRepository = (recurso) => {
   const { tabla, llave, campos, conflicto = llave, ordenarPor, unirCohorte, calculados = [], reflejados = [], omitibles = reflejados } = recurso;
   const columnas = campos.map((c) => c.name);
-  const noLlave = columnas.filter((c) => !llave.includes(c));
+  // Campos `noEditable`: solo los escribe la importación del libro (upsert); crear y actualizar los ignoran.
+  const bloqueadas = new Set(campos.filter((c) => c.noEditable).map((c) => c.name));
+  const editables = columnas.filter((c) => !bloqueadas.has(c));
+  const noLlave = editables.filter((c) => !llave.includes(c));
   const whereLlave = llave.map((k, i) => `t.${id(k)} = $${i + 1}`).join(' AND ');
 
   const extra = calculados.map((c) => `, ${c.sql} AS ${id(c.name)}`).join('');
@@ -44,10 +47,10 @@ const crudRepository = (recurso) => {
     },
 
     async create(datos, cliente) {
-      const ph = columnas.map((_, i) => `$${i + 1}`).join(', ');
+      const ph = editables.map((_, i) => `$${i + 1}`).join(', ');
       const { rows } = await (cliente ?? db).query(
-        `INSERT INTO ${id(tabla)} (${columnas.map(id).join(', ')}) VALUES (${ph}) RETURNING *`,
-        valores(datos, columnas),
+        `INSERT INTO ${id(tabla)} (${editables.map(id).join(', ')}) VALUES (${ph}) RETURNING *`,
+        valores(datos, editables),
       );
       return recargar(rows[0], cliente);
     },

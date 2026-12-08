@@ -7,13 +7,24 @@ import { useAuth } from '../../context/AuthContext.jsx'
 import Modal from '../../components/common/Modal.jsx'
 import { Cargando, ErrorApi } from '../../components/common/Estado.jsx'
 import Icono from '../../components/common/Icono.jsx'
-import { ETIQUETA_ROL } from '../../routes/navigation'
 import SelectorCampos from './SelectorCampos.jsx'
 import CursosDocente from './CursosDocente.jsx'
 import FichaUsuario from './FichaUsuario.jsx'
 import PregradoEvaluacionPage from '../evalDocente/PregradoEvaluacionPage.jsx'
 
-const ROLES = ['coordinador', 'docente', 'estudiante']
+// Tipos de usuario del formulario. Técnicamente hay un solo rol «estudiante»: el de posgrado tiene promoción
+// de la maestría y el de pregrado no (asesoría 2026-11-25: se presentan como dos tipos de usuario).
+const TIPOS = [
+  ['coordinador', 'Coordinador'],
+  ['docente', 'Docente'],
+  ['estudiante-posgrado', 'Estudiante de posgrado'],
+  ['estudiante-pregrado', 'Estudiante de pregrado'],
+]
+const tipoDe = (u) => (u.rol !== 'estudiante' ? u.rol : u.poblacion === 'pregrado' ? 'estudiante-pregrado' : 'estudiante-posgrado')
+// Usuario nuevo según la vista abierta: en «Estudiantes de pregrado» el formulario ya viene con ese tipo.
+const nuevoSegunVista = (vista) => (vista === 'posgrado' ? { rol: 'estudiante', poblacion: 'posgrado' }
+  : vista === 'pregrado' ? { rol: 'estudiante', poblacion: 'pregrado' }
+    : { rol: vista === 'coordinacion' ? 'coordinador' : 'docente' })
 const VACIO = {
   identificacion: '', nombres: '', apellidos: '', email: '', telefono: '', rol: 'docente', activo: true,
   id_docente: '', afiliacion: '', departamento: '', universidad: '', campos_formacion: [], id_cohorte: '',
@@ -167,7 +178,7 @@ export default function UsuariosPage({ embebido = false }) {
           {lista.map((u) => <tr key={u.id_usuario}><td>{u.apellidos} {u.nombres}</td><td>{u.identificacion}</td><td>{u.email}</td><td>{estado(u)}</td>{acciones(u)}</tr>)}
           {lista.length === 0 && (
             <tr><td colSpan={5} className="texto-suave">
-              No hay cuentas de estudiantes de pregrado. Se crean al cargar la plantilla de arriba.
+              No hay cuentas de estudiantes de pregrado. Créelas con «Nuevo usuario».
             </td></tr>
           )}
         </tbody>
@@ -250,7 +261,7 @@ export default function UsuariosPage({ embebido = false }) {
             <label htmlFor="u-buscar">Buscar</label>
             <input id="u-buscar" type="search" placeholder="Nombre, correo o identificación" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
           </div>
-          <button type="button" className="btn btn-primario" onClick={() => setEditando(VACIO)}>
+          <button type="button" className="btn btn-primario" onClick={() => setEditando({ ...VACIO, ...nuevoSegunVista(vista) })}>
             <Icono nombre="person_add" className="text-[18px]" /> Nuevo usuario
           </button>
         </div>
@@ -318,7 +329,12 @@ function ContrasenaTemporal({ usuario, password, onClose }) {
 
 function FormularioUsuario({ inicial, docentes, cohortes, campos, onClose, onGuardado }) {
   const nuevo = !inicial.id_usuario
-  const [v, setV] = useState(inicial)
+  // Un estudiante existente sin promoción es de pregrado.
+  const [v, setV] = useState(() => ({
+    ...inicial,
+    poblacion: inicial.poblacion ?? (inicial.rol === 'estudiante' && inicial.id_usuario && !inicial.id_cohorte ? 'pregrado' : 'posgrado'),
+  }))
+  const esPregrado = v.rol === 'estudiante' && v.poblacion === 'pregrado'
   // Cambiar de promoción borra la beca y los beneficios registrados en la anterior.
   const pierdeBeneficios = Boolean(inicial.id_cohorte && v.id_cohorte !== inicial.id_cohorte && (inicial.beca || inicial.beneficios?.length))
   const [errores, setErrores] = useState([])
@@ -352,7 +368,7 @@ function FormularioUsuario({ inicial, docentes, cohortes, campos, onClose, onGua
         afiliacion: v.afiliacion || null, campos_formacion: v.campos_formacion, departamento: v.departamento,
         universidad: v.afiliacion === 'EXTERNO' ? v.universidad : '',
       } : {}),
-      ...(esEstudiante ? { id_cohorte: v.id_cohorte ? Number(v.id_cohorte) : null } : {}),
+      ...(esEstudiante ? { id_cohorte: !esPregrado && v.id_cohorte ? Number(v.id_cohorte) : null } : {}),
     }
     try {
       const { data } = await (nuevo ? usuariosApi.crearUsuario(datos) : usuariosApi.actualizarUsuario(inicial.id_usuario, datos))
@@ -378,8 +394,13 @@ function FormularioUsuario({ inicial, docentes, cohortes, campos, onClose, onGua
             <input type="tel" maxLength={30} placeholder="+57 300 000 0000" autoComplete="off" {...campo('telefono')} />
           </div>
           <div className="campo">
-            <label htmlFor="u-rol">Rol *</label>
-            <select {...campo('rol')}>{ROLES.map((r) => <option key={r} value={r}>{ETIQUETA_ROL[r]}</option>)}</select>
+            <label htmlFor="u-rol">Tipo de usuario *</label>
+            <select id="u-rol" value={tipoDe(v)} onChange={(e) => {
+              const [rol, poblacion] = e.target.value.split('-')
+              setV({ ...v, rol, ...(poblacion ? { poblacion } : {}) })
+            }}>
+              {TIPOS.map(([valor, etiqueta]) => <option key={valor} value={valor}>{etiqueta}</option>)}
+            </select>
           </div>
           <p className="campo-ancho m-0 texto-suave">
             {nuevo
@@ -387,13 +408,20 @@ function FormularioUsuario({ inicial, docentes, cohortes, campos, onClose, onGua
               : 'Coordinación no ve las contraseñas. Si el usuario la olvidó, use «Restablecer contraseña» en la lista.'}
           </p>
 
-          {v.rol === 'estudiante' && (
+          {esPregrado && (
+            <p className="campo-ancho m-0 texto-suave">
+              El estudiante de pregrado no pertenece a una promoción de la maestría. Sus materias se registran en
+              «Asignación por semestre» (Matrícula académica) y su pago en Matrícula financiera.
+            </p>
+          )}
+
+          {v.rol === 'estudiante' && !esPregrado && (
             <fieldset className="campo-ancho flex flex-col gap-space-sm rounded-xl border border-outline-variant p-space-sm">
               <legend className="px-1 text-label-md font-semibold text-primary">Datos del estudiante</legend>
               <div className="campo">
-                <label htmlFor="u-id_cohorte">Promoción</label>
-                <select {...campo('id_cohorte')}>
-                  <option value="">Sin asignar</option>
+                <label htmlFor="u-id_cohorte">Promoción *</label>
+                <select required {...campo('id_cohorte')}>
+                  <option value="">Seleccione…</option>
                   {cohortes.map((c) => <option key={c.id_cohorte} value={c.id_cohorte}>Promoción {c.nombre} ({c.periodo_inicio})</option>)}
                 </select>
               </div>

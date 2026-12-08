@@ -12,8 +12,8 @@ const ROMANOS = ['I', 'II', 'III', 'IV']
 
 // Cuerpo Académico y Oferta Curricular (RF-ADM-01, RF-ADM-06):
 // Integra la planta docente (filiación UDENAR/Externos, campos de formación) con la oferta de cursos por semestre.
-// `parametros`: filas de Parámetros del programa (solo Coordinación); de ellas salen los créditos por semestre.
-export default function PanelCuerpoAcademico({ filasDocentes = [], filasCursos = [], cohortes = [], parametros = [], onFiltrar }) {
+// Los créditos se calculan de los cursos registrados (sin parámetros fijos, decisión del usuario 2026-12-08).
+export default function PanelCuerpoAcademico({ filasDocentes = [], filasCursos = [], cohortes = [], onFiltrar }) {
   const [idCohorte, setIdCohorte] = useState('')
   const [idCreditos, setIdCreditos] = useState('')
 
@@ -71,18 +71,14 @@ export default function PanelCuerpoAcademico({ filasDocentes = [], filasCursos =
   const nombreElegida = promociones.find((c) => String(c.id_cohorte) === idCohorte)?.nombre
 
   const ofertasReales = datosCursos.filter((f) => f.origen === 'gestion')
+  // Créditos promedio por semestre: solo de la oferta registrada en Gestión académica; se van completando a
+  // medida que se registra la información (sin valores fijos de respaldo).
   const creditos = [1, 2, 3, 4].map((s) => {
     const delSemestre = ofertasReales.filter((f) => f.semestre === s)
-    if (delSemestre.length > 0) {
-      const promCursos = suma(delSemestre.map((f) => f.n_cursos)) / delSemestre.length
-      return { semestre: `Semestre ${ROMANOS[s - 1]}`, creditos: Math.round(promCursos * (s === 4 ? 6 : 4) * 10) / 10 }
-    }
-    return {
-      semestre: `Semestre ${ROMANOS[s - 1]}`,
-      creditos: parametros.find((p) => p.clave === `creditos_semestre_${s}`)?.valor ?? null,
-    }
+    if (!delSemestre.length) return { semestre: `Semestre ${ROMANOS[s - 1]}`, creditos: null }
+    const promCursos = suma(delSemestre.map((f) => f.n_cursos)) / delSemestre.length
+    return { semestre: `Semestre ${ROMANOS[s - 1]}`, creditos: Math.round(promCursos * (s === 4 ? 6 : 4) * 10) / 10 }
   })
-  const creditosDesdeOferta = ofertasReales.length > 0
   const hayCreditos = creditos.some((c) => c.creditos !== null)
 
   // Créditos de una promoción con la regla de la fila «Número de créditos» del libro, aplicada a sus cursos:
@@ -263,11 +259,7 @@ export default function PanelCuerpoAcademico({ filasDocentes = [], filasCursos =
         {hayCreditos && (
           <ChartCard
             titulo="Créditos promedio por semestre"
-            subtitulo={
-              creditosDesdeOferta
-                ? `${numero(suma(creditos.map((c) => c.creditos)))} créditos promedio calculados desde la oferta real registrada`
-                : `${numero(suma(creditos.map((c) => c.creditos)))} créditos según Parámetros del programa (fila «Número de créditos» de la hoja «Cursos y Docentes»)`
-            }
+            subtitulo={`${numero(suma(creditos.map((c) => c.creditos)))} créditos promedio calculados desde la oferta registrada`}
             tabla={{
               columnas: [
                 { clave: 'semestre', titulo: 'Semestre' },

@@ -70,7 +70,7 @@ const evaluacionDocente = (periodos, hoy) => {
   return null;
 };
 
-// Plazo legal para sustentar: desde el fin de la promoción (periodo_fin) más el plazo parametrizado.
+// Plazo de titulación: desde el fin de la promoción (periodo_fin) más el plazo parametrizado.
 // Una sola alerta con un renglón por promoción que aún tiene egresados sin graduar.
 const plazosTitulacion = (cohortes, plazoAnios, hoy) => {
   const items = cohortes
@@ -94,7 +94,7 @@ const plazosTitulacion = (cohortes, plazoAnios, hoy) => {
     nivel: peor(items.map((i) => i.nivel)),
     tipo: 'titulacion',
     titulo: 'Plazos de titulación por promoción',
-    detalle: `${plural(pendientes, 'egresado', 'egresados')} sin sustentar. Plazo legal: ${plural(plazoAnios, 'año', 'años')} desde el fin de la promoción.`,
+    detalle: `${plural(pendientes, 'egresado', 'egresados')} sin sustentar. Plazo de titulación: ${plural(plazoAnios, 'año', 'años')} desde el fin de la promoción.`,
     // Lleva a los estudiantes de posgrado por promoción (Gestión académica › Usuarios).
     enlace: { a: 'gestion?pestana=usuarios&vista=posgrado', texto: 'Ver promociones' },
     items,

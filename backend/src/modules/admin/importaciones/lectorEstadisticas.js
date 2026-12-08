@@ -122,14 +122,9 @@ const LECTORES = {
           })
           .filter(Boolean),
       ),
-    parametros: (hoja, celda) => {
-      const h = buscarTexto(hoja, celda, /^n[uú]mero de cr[eé]ditos/i);
-      if (!h) return [];
-      return [1, 2, 3, 4]
-        .map((s) => ({ s, v: celda(h.fila, 3 + (s - 1) * 3) }))
-        .filter(({ v }) => typeof v === 'number')
-        .map(({ s, v }) => ({ clave: `creditos_semestre_${s}`, valor: v, descripcion: `Número de créditos del semestre ${s}` }));
-    },
+    // La fila «Número de créditos» ya no se importa (2026-12-08): los créditos por semestre se calculan de la
+    // oferta registrada en Gestión académica.
+    parametros: () => [],
   },
 
   docentes: {

@@ -3,12 +3,13 @@ import Modal from '../../components/common/Modal.jsx'
 
 // Formulario de alta/edición generado a partir de los campos del recurso (metadatos del API).
 // En edición la llave no se modifica (identifica el registro en la URL).
-// Las columnas calculadas (p. ej. cursos del docente) se muestran en la tabla pero no se editan.
+// Las columnas calculadas (p. ej. cursos del docente) y las `noEditable` (p. ej. graduados, que salen de las tesis)
+// se muestran en la tabla pero no se editan.
 // `bloqueados`: columnas que en esta fila se calculan desde Gestión académica (se muestran sin editar).
 // `valoresIniciales`: valores con que arranca un registro nuevo (p. ej. el tipo de producto del apartado).
 export default function RecursoFormulario({ recurso, fila, cohortes, bloqueados = [], valoresIniciales, onGuardar, onClose }) {
   const editando = Boolean(fila)
-  const campos = recurso.campos.filter((c) => !c.calculado)
+  const campos = recurso.campos.filter((c) => !c.calculado && !c.noEditable)
   const [valores, setValores] = useState(() =>
     Object.fromEntries(campos.map((c) => {
       const crudo = fila?.[c.name] ?? valoresIniciales?.[c.name]

@@ -63,11 +63,6 @@ export default function DatosProgramaPage() {
   // La «Producción científica» y «Pasantías» vienen del reflejo: se calculan con los registros detallados.
   const productosApi = useApi(() => adminApi.listar('productos'))
   const pasantiasDetalleApi = useApi(() => adminApi.listar('pasantias-detalle'))
-  // Solo Coordinación lee los parámetros; si no hay acceso, la gráfica de créditos no se muestra.
-  const parametrosApi = useApi(
-    () => (esCoordinacion ? adminApi.listar('parametros') : Promise.resolve({ data: [] })),
-    [esCoordinacion],
-  )
 
   const [activo, setActivo] = useState('cohortes')
   const [subActivo, setSubActivo] = useState({
@@ -372,7 +367,6 @@ export default function DatosProgramaPage() {
               filasDocentes={docentesApi.data ?? []}
               filasCursos={reflejo.data?.['cohorte-semestres'] ?? []}
               cohortes={enRango}
-              parametros={parametrosApi.data ?? []}
               onFiltrar={(f) => {
                 cambiarSubrecurso(f.esSemestre ? 'cohorte-semestres' : 'docentes')
                 filtrar(f)

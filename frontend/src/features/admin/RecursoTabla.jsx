@@ -27,6 +27,8 @@ export default function RecursoTabla({
   apartado,
   // `accionExtra`: { etiqueta, onClick(fila) } — botón adicional por fila (p. ej. «Estudiantes» de un producto).
   accionExtra,
+  // `agregar`: { etiqueta, onClick } — reemplaza el formulario genérico de alta (p. ej. la tesis con sus estudiantes).
+  agregar,
 }) {
   const api = useApi(
     () => (filasExternas ? Promise.resolve({ data: null }) : adminApi.listar(recurso.id)),
@@ -233,9 +235,9 @@ export default function RecursoTabla({
               <button
                 type="button"
                 className="btn btn-primario btn-sm"
-                onClick={() => setEditando('nuevo')}
+                onClick={agregar ? agregar.onClick : () => setEditando('nuevo')}
               >
-                Agregar registro
+                {agregar?.etiqueta ?? 'Agregar registro'}
               </button>
             )}
           </div>

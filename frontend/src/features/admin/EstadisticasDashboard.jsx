@@ -18,7 +18,9 @@ export default function EstadisticasDashboard() {
   if (cargando && !data) return <Cargando texto="Calculando estadísticas…" />
   if (error) return <ErrorApi error={error} onReintentar={recargar} />
 
-  const { promociones, presupuesto, docentes, alertas } = data
+  const { promociones, presupuesto, docentes, alertas, parametros = {} } = data
+  const creditosObligatorios = Number(parametros.creditos_obligatorios) || null
+  const plazoTitulacion = Number(parametros.plazo_sustentacion_anios) || null
 
   if (promociones.filas.length === 0) {
     return (
@@ -51,6 +53,15 @@ export default function EstadisticasDashboard() {
             etiqueta: 'Población estudiantil',
             valor: `${numero(promociones.indicadores.poblacion_total)} estudiantes`,
           },
+          // Parámetros internos del programa (no se editan en la plataforma): créditos del plan (PEP) y plazo
+          // para titularse desde el fin de la promoción (decisión del usuario, 2026-12-08).
+          ...(creditosObligatorios ? [{ icono: 'menu_book', etiqueta: 'Créditos obligatorios', valor: `${numero(creditosObligatorios)} créditos`, detalle: 'plan de estudios (PEP)' }] : []),
+          ...(plazoTitulacion
+            ? [{
+              icono: 'event', etiqueta: 'Plazo de titulación',
+              valor: `${numero(plazoTitulacion)} ${plazoTitulacion === 1 ? 'año' : 'años'}`, detalle: 'desde el fin de la promoción',
+            }]
+            : []),
         ]}
       />
 

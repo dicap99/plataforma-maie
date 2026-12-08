@@ -18,23 +18,20 @@ import { porcentaje } from '../../utils/formato'
 const OTRO = '__otro__'
 const nombreDe = (u) => `${u.apellidos} ${u.nombres}`
 
-// Formulario de oferta: la clase (que fija el curso del plan y sus RA), la promoción, el semestre
-// académico y los docentes asignados para ese semestre.
-function FormularioOferta({ oferta, periodo, clases, cohortes, docentes, onClose, onGuardada }) {
+// Formulario de oferta: la clase (que fija el curso del plan y sus RA), el semestre académico y la
+// promoción. Los docentes se asignan con «Asignar docentes» y los estudiantes con «Matrícula académica»
+// (decisión del usuario, 2026-12-07). El grupo no se muestra: se conserva el de la oferta (1 al crear).
+function FormularioOferta({ oferta, periodo, clases, cohortes, onClose, onGuardada }) {
   const activas = clases.filter((c) => c.activa || c.id_clase === oferta?.id_clase)
   const [datos, setDatos] = useState({
     id_clase: oferta?.id_clase ?? activas[0]?.id_clase ?? '',
     id_cohorte: oferta?.id_cohorte ?? cohortes.at(-1)?.id_cohorte ?? '',
     periodo: oferta?.periodo ?? periodo ?? periodoAcademico(),
     grupo: oferta?.grupo ?? 1,
-    docentes: oferta?.docentes.map((d) => d.id_usuario) ?? [],
   })
   const [error, setError] = useState(null)
   const [guardando, setGuardando] = useState(false)
   const campo = (k) => (e) => setDatos((d) => ({ ...d, [k]: e.target.value }))
-  const alternarDocente = (id) => setDatos((d) => ({
-    ...d, docentes: d.docentes.includes(id) ? d.docentes.filter((x) => x !== id) : [...d.docentes, id],
-  }))
   const porCurso = [...new Map(activas.map((c) => [c.curso_plan, activas.filter((x) => x.curso_plan === c.curso_plan)])).entries()]
   const elegida = clases.find((c) => String(c.id_clase) === String(datos.id_clase))
 
@@ -79,23 +76,12 @@ function FormularioOferta({ oferta, periodo, clases, cohortes, docentes, onClose
               {cohortes.map((c) => <option key={c.id_cohorte} value={c.id_cohorte}>{c.nombre}</option>)}
             </select>
           </div>
-          <div className="campo">
-            <label htmlFor="of-grupo">Grupo</label>
-            <input id="of-grupo" type="number" min="1" max="99" value={datos.grupo} onChange={campo('grupo')} />
-          </div>
         </div>
-        <fieldset className="campo">
-          <legend>Docentes asignados en este semestre</legend>
-          {docentes.length === 0 && <p className="texto-suave">No hay usuarios con rol docente. Créelos en Usuarios.</p>}
-          <div className="grid max-h-48 grid-cols-1 gap-1 overflow-y-auto sm:grid-cols-2">
-            {docentes.map((d) => (
-              <label key={d.id_usuario} className="campo-check">
-                <input type="checkbox" checked={datos.docentes.includes(d.id_usuario)} onChange={() => alternarDocente(d.id_usuario)} />
-                {nombreDe(d)}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        {!oferta && (
+          <p className="texto-suave">
+            Después de ofertarla, asigne los docentes con «Asignar docentes» y los estudiantes con «Matrícula académica».
+          </p>
+        )}
         <ErrorApi error={error} />
         <div className="modal-acciones">
           <button type="button" className="btn btn-secundario" onClick={onClose}>Cancelar</button>
@@ -153,7 +139,7 @@ function MatriculaOferta({ oferta, onClose, onGuardada }) {
   const [pestana, setPestana] = useState('posgrado')
   const [busqueda, setBusqueda] = useState('')
   const [seleccion, setSeleccion] = useState(null)
-  const [nuevoPregrado, setNuevoPregrado] = useState({ id_estudiante: '', programa: '' })
+  const [seleccionPregrado, setSeleccionPregrado] = useState(null)
   const [error, setError] = useState(null)
   const [guardando, setGuardando] = useState(false)
 
@@ -185,24 +171,27 @@ function MatriculaOferta({ oferta, onClose, onGuardada }) {
 
   const q = busqueda.trim().toLowerCase()
   const listaPosgrado = (promocion.data ?? []).filter((e) => !q || `${e.apellidos} ${e.nombres} ${e.identificacion}`.toLowerCase().includes(q))
+  // Pregrado: igual que posgrado, lista de cuentas sin promoción con casilla y buscador; al guardar se
+  // inscriben las marcadas y se quitan las desmarcadas (decisión del usuario, 2026-12-08).
   const pregradoInscritos = detalle.data?.pregrado ?? []
-  const idsPregradoYa = new Set(pregradoInscritos.map((p) => p.id_estudiante))
-  const candidatosPregrado = (estudiantesTodos.data ?? [])
-    .filter((u) => !u.id_cohorte && !inscritos.has(u.id_usuario) && !idsPregradoYa.has(u.id_usuario))
+  const estadoPregrado = new Map(pregradoInscritos.map((p) => [p.id_estudiante, p.estado]))
+  const marcadosPregrado = seleccionPregrado ?? new Set(estadoPregrado.keys())
+  const listaPregrado = (estudiantesTodos.data ?? [])
+    .filter((u) => !u.id_cohorte && !inscritos.has(u.id_usuario))
+    .filter((u) => !q || `${u.apellidos} ${u.nombres} ${u.identificacion}`.toLowerCase().includes(q))
     .sort((a, b) => nombreDe(a).localeCompare(nombreDe(b)))
-
-  const inscribirPregrado = (e) => {
-    e.preventDefault()
-    if (!nuevoPregrado.id_estudiante) return
-    accion(async () => {
-      await evalApi.inscribirPregrado({
-        id_curso: oferta.id_curso,
-        id_estudiante: nuevoPregrado.id_estudiante,
-        programa: nuevoPregrado.programa.trim() || null,
-      })
-      setNuevoPregrado({ id_estudiante: '', programa: '' })
-    }, false)
+  const alternarPregrado = (id) => {
+    const s = new Set(marcadosPregrado)
+    if (s.has(id)) s.delete(id)
+    else s.add(id)
+    setSeleccionPregrado(s)
   }
+  const guardarPregrado = () => accion(async () => {
+    const agregar = [...marcadosPregrado].filter((id) => !estadoPregrado.has(id))
+    const quitar = [...estadoPregrado.keys()].filter((id) => !marcadosPregrado.has(id))
+    for (const id of agregar) await evalApi.inscribirPregrado({ id_curso: oferta.id_curso, id_estudiante: id })
+    for (const id of quitar) await evalApi.quitarPregrado(oferta.id_curso, id)
+  })
 
   return (
     <Modal titulo={`Matrícula académica · ${oferta.nombre} · ${oferta.periodo}`} onClose={onClose} ancho={700}>
@@ -212,7 +201,7 @@ function MatriculaOferta({ oferta, onClose, onGuardada }) {
       <div className="mb-3 flex gap-2 border-b border-outline-variant pb-2" role="tablist">
         {[
           ['posgrado', `Posgrado (${marcados.size})`],
-          ['pregrado', `Pregrado (${pregradoInscritos.length})`],
+          ['pregrado', `Pregrado (${marcadosPregrado.size})`],
         ].map(([id, label]) => (
           <button
             key={id}
@@ -279,82 +268,43 @@ function MatriculaOferta({ oferta, onClose, onGuardada }) {
         </>
       )}
 
-      {pestana === 'pregrado' && detalle.data && (
-        <div className="flex flex-col gap-space-sm">
-          <p className="m-0 text-body-sm text-on-surface-variant">
-            Estudiantes de pregrado que cursan esta materia de la maestría (evalúan al docente cuando el semestre incluye pregrado; no entran en rúbricas de RA).
-          </p>
-          {pregradoInscritos.length > 0 ? (
-            <div className="tabla-scroll max-h-56">
-              <table className="text-body-sm">
-                <thead>
-                  <tr><th>Estudiante</th><th>Identificación</th><th>Programa</th><th>Estado</th><th aria-label="Acciones" /></tr>
-                </thead>
-                <tbody>
-                  {pregradoInscritos.map((p) => (
-                    <tr key={p.id_estudiante}>
-                      <td>{nombreDe(p)}</td>
-                      <td>{p.identificacion}</td>
-                      <td>{p.programa ?? '—'}</td>
-                      <td>{p.estado === 'retirado' ? 'Retirado' : 'Inscrito'}</td>
-                      <td className="acciones whitespace-nowrap">
-                        <button type="button" className="btn-enlace" disabled={guardando}
-                          onClick={() => accion(() => evalApi.estadoPregrado(oferta.id_curso, p.id_estudiante, p.estado === 'retirado' ? 'inscrito' : 'retirado'), false)}>
-                          {p.estado === 'retirado' ? 'Reincorporar' : 'Retirar'}
-                        </button>{' '}
-                        <button type="button" className="btn-enlace peligro" disabled={guardando}
-                          onClick={() => accion(() => evalApi.quitarPregrado(oferta.id_curso, p.id_estudiante), false)}>
-                          Quitar
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+      {pestana === 'pregrado' && detalle.data && estudiantesTodos.data && (
+        <>
+          {(estudiantesTodos.data ?? []).every((u) => u.id_cohorte) ? (
+            <p className="texto-suave">No hay cuentas de estudiantes de pregrado. Créelas en Usuarios › Estudiantes de pregrado.</p>
           ) : (
-            <p className="m-0 texto-suave">No hay estudiantes de pregrado inscritos en esta materia.</p>
-          )}
-
-          <form onSubmit={inscribirPregrado} className="form-grid rounded-xl bg-surface-container-low p-3">
-            <div className="campo">
-              <label htmlFor="mat-pre-est">Agregar estudiante de pregrado</label>
-              <select
-                id="mat-pre-est"
-                required
-                value={nuevoPregrado.id_estudiante}
-                onChange={(e) => setNuevoPregrado((x) => ({ ...x, id_estudiante: e.target.value }))}
-              >
-                <option value="">Seleccione cuenta de pregrado…</option>
-                {candidatosPregrado.map((u) => (
-                  <option key={u.id_usuario} value={u.id_usuario}>{nombreDe(u)} · {u.identificacion}</option>
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <input
+                  type="search"
+                  placeholder="Buscar estudiante de pregrado…"
+                  value={busqueda}
+                  onChange={(e) => setBusqueda(e.target.value)}
+                  className="min-w-56 flex-1"
+                />
+                <button type="button" className="btn-enlace" onClick={() => setSeleccionPregrado(new Set())}>Desmarcar todos</button>
+              </div>
+              <div className="grid max-h-72 grid-cols-1 gap-1 overflow-y-auto sm:grid-cols-2">
+                {listaPregrado.map((u) => (
+                  <label key={u.id_usuario} className="campo-check">
+                    <input type="checkbox" checked={marcadosPregrado.has(u.id_usuario)} onChange={() => alternarPregrado(u.id_usuario)} />
+                    <span>
+                      {nombreDe(u)} <span className="texto-suave">· {u.identificacion}</span>
+                      {estadoPregrado.get(u.id_usuario) === 'retirado' && <span className="texto-suave"> (retirado)</span>}
+                    </span>
+                  </label>
                 ))}
-              </select>
+              </div>
             </div>
-            <div className="campo">
-              <label htmlFor="mat-pre-prog">Programa de pregrado (opcional)</label>
-              <input
-                id="mat-pre-prog"
-                maxLength={150}
-                placeholder="Ingeniería Electrónica"
-                value={nuevoPregrado.programa}
-                onChange={(e) => setNuevoPregrado((x) => ({ ...x, programa: e.target.value }))}
-              />
-            </div>
-            <div className="flex items-center justify-between gap-2" style={{ gridColumn: '1 / -1' }}>
-              <span className="texto-suave">
-                ¿Falta la cuenta? Créela en Usuarios (rol estudiante, sin promoción) o importe la plantilla en Usuarios › Estudiantes de pregrado.
-              </span>
-              <button type="submit" className="btn btn-primario shrink-0" disabled={guardando || !nuevoPregrado.id_estudiante}>
-                Inscribir en materia
-              </button>
-            </div>
-          </form>
+          )}
+          <p className="texto-suave">Seleccione los estudiantes de pregrado que cursan esta materia. Evalúan al docente cuando el semestre incluye pregrado y no entran en las rúbricas de RA.</p>
           <ErrorApi error={error} />
           <div className="modal-acciones">
-            <button type="button" className="btn btn-primario" onClick={onGuardada}>Listo</button>
+            <button type="button" className="btn btn-primario" disabled={guardando || seleccionPregrado === null} onClick={guardarPregrado}>
+              Guardar selección
+            </button>
           </div>
-        </div>
+        </>
       )}
     </Modal>
   )
@@ -688,8 +638,7 @@ function GestionAcademica() {
                             <BarraProgreso fraccion={avance} />
                           </td>
                           <td className="acciones">
-                            <Link to={`cursos/${o.id_curso}`} className="btn-enlace">Planilla</Link>
-                            <button type="button" className="btn-enlace" onClick={() => setMatriculando(o)}>Matrícula</button>
+                            <button type="button" className="btn-enlace" onClick={() => setMatriculando(o)}>Matrícula académica</button>
                             <button type="button" className="btn-enlace" onClick={() => setEditando(o)}>Editar</button>
                             <button type="button" className="btn-enlace peligro" onClick={() => eliminar(o)}>Quitar</button>
                           </td>
@@ -726,7 +675,6 @@ function GestionAcademica() {
           periodo={periodo}
           clases={clases.data}
           cohortes={listaCohortes}
-          docentes={docentes.data ?? []}
           onClose={() => setEditando(null)}
           onGuardada={alGuardar}
         />

@@ -314,7 +314,9 @@ INSERT INTO evaluacion_preguntas (tipo_formulario, caracteristica, nombre_caract
 ('AE', 6, 'Contribución al clima organizacional', '6.2', 23, 'Asumo un comportamiento ético acorde con mi labor como docente e investigador.', NULL),
 ('AE', 6, 'Contribución al clima organizacional', '6.3', 24, 'Respeto las posiciones teóricas, conceptuales y metodológicas diferentes a la mía.', NULL);
 
--- Parámetros del programa (valores de la hoja "Estadísticas MaIE 2025-B"; editables por Coordinación)
+-- Parámetros internos del programa (no se editan en la plataforma, 2026-12-08). Créditos obligatorios: PEP;
+-- plazo de titulación: asesoría del 20-oct-2026; porcentajes de liquidación: hoja «Presupuesto» del libro.
+-- Sin créditos por semestre (se calculan de la oferta registrada) ni meta de RA (sin respaldo documental).
 INSERT INTO parametros_programa (clave, valor, descripcion) VALUES
 ('smmlv_2025', 1423500, 'Salario mínimo mensual legal vigente 2025 (COP), Decreto 2641 de 2024'),
 ('smmlv_2026', 1750905, 'Salario mínimo mensual legal vigente 2026 (COP), Decreto 1469 de 2025'),
@@ -323,12 +325,7 @@ INSERT INTO parametros_programa (clave, valor, descripcion) VALUES
 ('pct_transferencia_central', 15, '% del saldo presupuestal transferido a la administración central'),
 ('pct_transferencia_viis', 5, '% del saldo presupuestal transferido a la VIIS'),
 ('pct_fondo_investigaciones', 50, '% del saldo presupuestal destinado al Fondo de Investigaciones'),
-('pct_unidad_academica', 30, '% del saldo presupuestal destinado a la Unidad Académica'),
-('creditos_semestre_1', 12, 'Número de créditos del I semestre'),
-('creditos_semestre_2', 19.2, 'Número de créditos del II semestre'),
-('creditos_semestre_3', 16, 'Número de créditos del III semestre'),
-('creditos_semestre_4', 12, 'Número de créditos del IV semestre'),
-('meta_ra_satisfactorio_pct', 70, '% mínimo de estudiantes en nivel Alto o Medio para que un RA se considere cumplido');
+('pct_unidad_academica', 30, '% del saldo presupuestal destinado a la Unidad Académica');
 
 -- Usuario coordinador inicial. Hash bcrypt (costo 10) compatible con bcryptjs.
 -- CAMBIAR LA CONTRASEÑA tras el primer ingreso.

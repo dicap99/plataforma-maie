@@ -2,7 +2,7 @@ import { useState } from 'react'
 import * as usuariosApi from '../../../api/usuariosApi'
 import * as adminApi from '../../../api/adminApi'
 import useApi from '../../../hooks/useApi'
-import Modal from '../../../components/common/Modal.jsx'
+import Modal, { PanelCuerpo, PanelPie } from '../../../components/common/Modal.jsx'
 import { Cargando, ErrorApi } from '../../../components/common/Estado.jsx'
 import BeneficiosPorSemestre from './BeneficiosPorSemestre.jsx'
 import { ROMANOS, SEMESTRES, etiquetaBeca, etiquetaBeneficio } from './tipos'
@@ -92,7 +92,8 @@ export default function BeneficiosPanel() {
       )}
 
       {editando && (
-        <EditarBeneficios estudiante={editando} idCohorte={idCohorte} onClose={() => setEditando(null)} onGuardado={estudiantes.recargar} />
+        <EditarBeneficios estudiante={editando} idCohorte={idCohorte}
+          promocion={lista.find((c) => String(c.id_cohorte) === idCohorte)?.nombre} onClose={() => setEditando(null)} onGuardado={estudiantes.recargar} />
       )}
     </div>
   )
@@ -100,7 +101,7 @@ export default function BeneficiosPanel() {
 
 // Edita los beneficios del estudiante en la promoción elegida en la pestaña. «Guardar» se habilita solo
 // si hubo cambios: así no se pierde por accidente una beca registrada sin semestres.
-function EditarBeneficios({ estudiante, idCohorte, onClose, onGuardado }) {
+function EditarBeneficios({ estudiante, idCohorte, promocion, onClose, onGuardado }) {
   const [beneficios, setBeneficios] = useState(estudiante.beneficios)
   const [error, setError] = useState(null)
   const [guardando, setGuardando] = useState(false)
@@ -123,20 +124,23 @@ function EditarBeneficios({ estudiante, idCohorte, onClose, onGuardado }) {
   }
 
   return (
-    <Modal titulo={`Beneficios de ${estudiante.nombres} ${estudiante.apellidos}`} onClose={onClose} ancho={640}>
-      <form onSubmit={guardar} className="flex flex-col gap-space-sm">
-        <BeneficiosPorSemestre beneficios={beneficios} onChange={setBeneficios} />
-        {!estudiante.beneficios.length && estudiante.beca && (
-          <p className="m-0 texto-suave">
-            Tiene registrada la {etiquetaBeca(estudiante.beca).toLowerCase()} para la promoción, sin semestres. Márquela en
-            los semestres en que la recibió.
-          </p>
-        )}
-        <ErrorApi error={error} />
-        <div className="modal-acciones">
+    <Modal variante="panel" titulo={`Beneficios de ${estudiante.nombres} ${estudiante.apellidos}`} onClose={onClose} ancho={1040}
+      insignia={promocion ? `Promoción ${promocion}` : undefined}>
+      <form onSubmit={guardar} className="flex min-h-0 flex-1 flex-col">
+        <PanelCuerpo className="flex flex-col gap-4">
+          {!estudiante.beneficios.length && estudiante.beca && (
+            <p className="m-0 rounded-xl border border-secondary/30 bg-secondary/10 px-4 py-3 text-body-md text-on-surface">
+              Tiene registrada la {etiquetaBeca(estudiante.beca).toLowerCase()} para la promoción, sin semestres. Márquela en
+              los semestres en que la recibió.
+            </p>
+          )}
+          <BeneficiosPorSemestre beneficios={beneficios} onChange={setBeneficios} />
+          <ErrorApi error={error} />
+        </PanelCuerpo>
+        <PanelPie>
           <button type="button" className="btn btn-secundario" onClick={onClose}>Cancelar</button>
           <button className="btn btn-primario" disabled={guardando || sinCambios}>{guardando ? 'Guardando…' : 'Guardar'}</button>
-        </div>
+        </PanelPie>
       </form>
     </Modal>
   )

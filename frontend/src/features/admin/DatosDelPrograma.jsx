@@ -11,15 +11,14 @@ import InvestigacionMovilidadPanel from './InvestigacionMovilidadPanel.jsx'
 import ContratacionesOpsPanel from './ContratacionesOpsPanel.jsx'
 import MatriculasFinancierasPanel from './finanzas/MatriculasFinancierasPanel.jsx'
 
-// Hojas de cada grupo, en orden. «parametros» es financiera en el backend, pero se muestra primero entre las
-// académicas (decisión del usuario, 2026-11-24). «beneficios-detalle» no es una hoja del libro: es el registro
+// Hojas de cada grupo, en orden. «Parámetros del programa» no aparece: son internos de la BD y no se editan
+// (decisión del usuario, 2026-12-08; el backend ya no la marca editable). «beneficios-detalle» no es una hoja del libro: es el registro
 // por estudiante y semestre (becas, asistencias y ayudantías), del que se calculan los totales de «Beneficios».
 const GRUPOS = [
-  { id: 'academicas', titulo: 'Académicas', categoria: 'academico', orden: ['parametros', 'cohortes', 'docentes', 'beneficios-detalle', 'investigacion'] },
+  { id: 'academicas', titulo: 'Académicas', categoria: 'academico', orden: ['cohortes', 'docentes', 'beneficios-detalle', 'investigacion'] },
   // En el orden de las pestañas de Presupuesto y finanzas.
-  { id: 'financieras', titulo: 'Financieras', categoria: 'financiero', orden: ['presupuesto', 'punto-equilibrio', 'matriculas-financieras', 'pregrado', 'transferencias', 'contratos-ops'] },
+  { id: 'financieras', titulo: 'Financieras', categoria: 'financiero', orden: ['presupuesto', 'punto-equilibrio', 'matriculas-financieras', 'transferencias', 'contratos-ops'] },
 ]
-const MOVIDAS_A_ACADEMICAS = new Set(['parametros'])
 const BENEFICIOS_DETALLE = { id: 'beneficios-detalle', titulo: 'Beneficios' }
 const MATRICULAS_FIN = { id: 'matriculas-financieras', titulo: 'Matrícula financiera' }
 // Artículos, ponencias, software, prototipos y tesis (productos) y pasantías, en una sola entrada (decisión del
@@ -39,16 +38,19 @@ const posicion = (orden, id) => (orden.includes(id) ? orden.indexOf(id) : Infini
 // «Contrataciones OPS» se edita con todo el detalle de cada contrato (hoja «contratos-ops», acordado en la
 // reunión del 20-oct); los totales por periodo («contrataciones») se calculan de ahí y se consultan en
 // Presupuesto y finanzas (decisión del usuario, 2026-11-24).
-const OCULTAS = new Set(['beneficios', 'produccion', 'productos', 'pasantias', 'pasantias-detalle', 'contrataciones'])
+// «Estudiantes de pregrado» (totales por promoción y periodo) tampoco: se calcula de la matrícula académica y
+// la financiera de pregrado; sus cifras históricas (sin detalle por estudiante) se conservan y se consultan en
+// Presupuesto y finanzas (decisión del usuario, 2026-12-07).
+const OCULTAS = new Set(['beneficios', 'produccion', 'productos', 'pasantias', 'pasantias-detalle', 'contrataciones', 'pregrado'])
 const TITULOS = { 'contratos-ops': 'Contrataciones OPS' }
-const REDIRIGIDAS = { contrataciones: 'contratos-ops' }
+const REDIRIGIDAS = { contrataciones: 'contratos-ops', pregrado: 'matriculas-financieras' }
 
 export default function DatosDelPrograma() {
   const recursos = useApi(adminApi.listarRecursos)
   const cohortes = useApi(() => adminApi.listar('cohortes'))
   const [parametros] = useSearchParams()
   const hojaUrl = parametros.get('hoja')
-  const [activo, setActivo] = useState(A_INVESTIGACION[hojaUrl] ? INVESTIGACION.id : REDIRIGIDAS[hojaUrl] ?? hojaUrl ?? 'parametros')
+  const [activo, setActivo] = useState(A_INVESTIGACION[hojaUrl] ? INVESTIGACION.id : REDIRIGIDAS[hojaUrl] ?? hojaUrl ?? 'cohortes')
   const apartadoInicial = parametros.get('apartado') ?? A_INVESTIGACION[hojaUrl]
   const [importando, setImportando] = useState(false)
   const [version, setVersion] = useState(0)
@@ -56,7 +58,7 @@ export default function DatosDelPrograma() {
   if (recursos.cargando && !recursos.data) return <Cargando />
   if (recursos.error) return <ErrorApi error={recursos.error} onReintentar={recursos.recargar} />
   const lista = (recursos.data ?? []).filter((r) => r.editable && !OCULTAS.has(r.id)).map((r) => (TITULOS[r.id] ? { ...r, titulo: TITULOS[r.id] } : r))
-  const grupoDe = (r) => (MOVIDAS_A_ACADEMICAS.has(r.id) ? 'academico' : r.categoria)
+  const grupoDe = (r) => r.categoria
   const grupos = GRUPOS.map((g) => ({
     ...g,
     hojas: [

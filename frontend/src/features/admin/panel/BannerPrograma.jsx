@@ -2,7 +2,7 @@ import Icono from '../../../components/common/Icono.jsx'
 import { PROGRAMA, REGISTRO_CALIFICADO } from '../../../config/institucional'
 
 // Banner institucional del panel: identifica el programa y resume sus datos de
-// cabecera. `metadatos` es la tira inferior: [{ icono, etiqueta, valor }].
+// cabecera. `metadatos` es la tira inferior: [{ icono, etiqueta, valor, detalle? }] (detalle: aclaración breve).
 export default function BannerPrograma({ descripcion, metadatos = [], children }) {
   return (
     <section className="relative overflow-hidden rounded-xl bg-gradient-to-r from-primary via-primary-container to-secondary-container p-space-lg text-on-primary shadow-xl">
@@ -41,6 +41,7 @@ export default function BannerPrograma({ descripcion, metadatos = [], children }
               <div className="flex min-w-0 flex-col">
                 <span className="text-label-sm uppercase text-outline-variant">{m.etiqueta}</span>
                 <span className="truncate text-label-md font-bold text-on-primary">{m.valor}</span>
+                {m.detalle && <span className="text-label-sm text-outline-variant">{m.detalle}</span>}
               </div>
             </div>
           ))}

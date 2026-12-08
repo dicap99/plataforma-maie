@@ -15,14 +15,18 @@ const BECAS = Object.fromEntries(TIPOS_BENEFICIO.filter((t) => t.beca).map((t) =
 const AYUDAS = TIPOS_BENEFICIO.filter((t) => !t.beca).map((t) => t.columna);
 
 // --- Consultas ---------------------------------------------------------------------
+// Graduado = estudiante vinculado a una tesis registrada de su promoción (decisión del usuario, 2026-12-08);
+// el estado 'graduado' de cohorte_estudiantes se mantiene sincronizado (productos.routes.js).
+const CON_TESIS = `EXISTS (SELECT 1 FROM producto_estudiantes pe JOIN productos_investigacion p USING (id_producto)
+                           WHERE p.tipo = 'Tesis' AND p.id_cohorte = ce.id_cohorte AND pe.id_estudiante = ce.id_estudiante)`;
 const estudiantesPorCohorte = async () =>
   (await db.query(`
     SELECT id_cohorte,
            COUNT(*)::int AS inscritos,
            COUNT(*) FILTER (WHERE estado <> 'inscrito')::int AS matriculados,
-           COUNT(*) FILTER (WHERE estado IN ('egresado', 'graduado'))::int AS egresados,
-           COUNT(*) FILTER (WHERE estado = 'graduado')::int AS graduados
-    FROM cohorte_estudiantes
+           COUNT(*) FILTER (WHERE estado IN ('egresado', 'graduado') OR ${CON_TESIS})::int AS egresados,
+           COUNT(*) FILTER (WHERE ${CON_TESIS})::int AS graduados
+    FROM cohorte_estudiantes ce
     GROUP BY id_cohorte`)).rows;
 
 // Estudiantes con cada beneficio en algún semestre. Quien no tiene semestres registrados cuenta con la
@@ -64,12 +68,9 @@ const ofertasPorCohorte = async () =>
     WHERE ${SEMESTRE_REAL} BETWEEN 1 AND 4
     GROUP BY c.id_cohorte, semestre`)).rows;
 
-// Contratos OPS con el nombre de la promoción atendida (si la tienen).
+// Contratos OPS registrados (periodo y valor).
 const contratosOps = async () =>
-  (await db.query(`
-    SELECT o.periodo, o.valor, h.nombre AS cohorte
-    FROM contratos_ops o LEFT JOIN cohortes h ON h.id_cohorte = o.id_cohorte
-    ORDER BY o.periodo, h.periodo_inicio`)).rows;
+  (await db.query('SELECT o.periodo, o.valor FROM contratos_ops o ORDER BY o.periodo')).rows;
 
 const pasantiasDetalle = async () =>
   (await db.query('SELECT id_cohorte, tipo FROM pasantias_detalle')).rows;
@@ -172,15 +173,15 @@ const combinarProduccion = (hoja, productos, cohortes) => {
 };
 
 // Contrataciones OPS: cada periodo con contratos registrados (con nombres, «Contratos OPS») cuenta sus
-// contratos, suma su valor y lista las promociones atendidas; los demás periodos conservan la hoja.
-// `contratos`: [{ periodo, valor, cohorte }] (cohorte = nombre de la promoción o null).
+// contratos y suma su valor; los demás periodos conservan la hoja. La columna «Promociones» de la hoja se
+// conserva tal como viene del libro (los contratos no registran promoción, 2026-12-08).
+// `contratos`: [{ periodo, valor }].
 const combinarContrataciones = (hoja, contratos) => {
   const porPeriodo = new Map();
   for (const c of contratos) porPeriodo.set(c.periodo, [...(porPeriodo.get(c.periodo) ?? []), c]);
   const calcular = (lista) => ({
     n_ops: lista.length,
     valor: lista.reduce((total, c) => total + Number(c.valor), 0),
-    promociones: [...new Set(lista.map((c) => c.cohorte).filter(Boolean))].join(', ') || null,
     origen: 'gestion',
   });
   // Mientras no estén registrados todos los contratos reportados en la hoja para el periodo, se conserva el

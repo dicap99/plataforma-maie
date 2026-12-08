@@ -82,7 +82,7 @@ const puntoEquilibrio = (filas) => ({
   ...resumenColumnas(filas, ['estudiantes_equilibrio', 'valor_matricula_smmlv', 'ingresos_proyectados']),
 });
 
-const cursosDocentes = (filas, parametros) => {
+const cursosDocentes = (filas) => {
   const porSemestre = [1, 2, 3, 4].map((semestre) => {
     const del = filas.filter((f) => f.semestre === semestre);
     const cursos = suma(del.map((f) => f.n_cursos));
@@ -96,7 +96,6 @@ const cursosDocentes = (filas, parametros) => {
       promedio_cursos: promedio(del.map((f) => f.n_cursos)),
       relacion_udenar_externos: razon(udenar, externos),
       relacion_docentes_cursos: razon(udenar + externos, cursos),
-      creditos: parametros[`creditos_semestre_${semestre}`] ?? null,
     };
   });
   const cursos = suma(porSemestre.map((s) => s.n_cursos));
@@ -278,7 +277,7 @@ const calcular = (datos) => {
   return {
     promociones: prom,
     puntoEquilibrio: equilibrio,
-    cursosDocentes: cursosDocentes(datos['cohorte-semestres'], parametros),
+    cursosDocentes: cursosDocentes(datos['cohorte-semestres']),
     presupuesto: presupuesto(datos.presupuesto, parametros, datos['punto-equilibrio']),
     pregrado: pregrado(datos.pregrado, datos['punto-equilibrio']),
     transferencias: porPeriodo(datos.transferencias, 'n_docentes'),

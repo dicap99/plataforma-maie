@@ -87,29 +87,30 @@ describe('Producción científica por producto', () => {
 describe('Reflejo de «Contratos OPS» en «Contrataciones»', () => {
   const { combinarContrataciones } = require('../src/modules/admin/reportes/reflejo');
 
-  it('los periodos con contratos cuentan, suman y listan promociones; los demás conservan la hoja', () => {
+  it('los periodos con contratos cuentan y suman (sin promoción); los demás conservan la hoja', () => {
     const filas = combinarContrataciones(
       [
         { periodo: '2023-A', promociones: 'II y III', n_ops: 3, valor: 9000000 },
         { periodo: '2024-A', promociones: null, n_ops: 1, valor: 1000000 },
       ],
       [
-        { periodo: '2024-A', valor: 2500000, cohorte: 'IV' },
-        { periodo: '2024-A', valor: 1500000, cohorte: 'V' },
-        { periodo: '2024-A', valor: 500000, cohorte: 'IV' },
-        { periodo: '2025-B', valor: 800000, cohorte: null },
+        { periodo: '2024-A', valor: 2500000 },
+        { periodo: '2024-A', valor: 1500000 },
+        { periodo: '2024-A', valor: 500000 },
+        { periodo: '2025-B', valor: 800000 },
       ],
     );
     expect(filas.map((f) => f.periodo)).toEqual(['2023-A', '2024-A', '2025-B']);
     expect(filas[0]).toMatchObject({ n_ops: 3, valor: 9000000, origen: 'registro' });
-    expect(filas[1]).toMatchObject({ n_ops: 3, valor: 4500000, promociones: 'IV, V', origen: 'gestion' });
-    expect(filas[2]).toMatchObject({ n_ops: 1, valor: 800000, promociones: null, origen: 'gestion', sin_registro: true });
+    expect(filas[1]).toMatchObject({ n_ops: 3, valor: 4500000, promociones: null, origen: 'gestion' }); // la de la hoja
+    expect(filas[2]).toMatchObject({ n_ops: 1, valor: 800000, origen: 'gestion', sin_registro: true });
+    expect(filas[2]).not.toHaveProperty('promociones');
   });
 
   it('con menos contratos registrados que los reportados, conserva el total reportado e informa el avance', () => {
     const [f] = combinarContrataciones(
       [{ periodo: '2022-B', promociones: 'III', n_ops: 5, valor: 68500000 }],
-      [{ periodo: '2022-B', valor: 12000000, cohorte: 'III' }, { periodo: '2022-B', valor: 10000000, cohorte: 'III' }],
+      [{ periodo: '2022-B', valor: 12000000 }, { periodo: '2022-B', valor: 10000000 }],
     );
     expect(f).toMatchObject({ n_ops: 5, valor: 68500000, origen: 'registro', registro_parcial: { registrados: 2, reportados: 5 } });
   });

@@ -9,6 +9,7 @@
 // - reflejados: columnas que, en las promociones con registros en Gestión académica, se calculan desde ahí
 //   (reportes/reflejo.js) y por eso no se editan en esas filas
 // - omitibles: columnas que el PUT puede omitir para conservar lo guardado (por defecto, `reflejados`)
+// - noEditable (en un campo): se muestra y se importa del libro, pero la API no lo crea ni lo modifica.
 // - calculados: columnas de solo lectura que se derivan de otras tablas ({ name, label, sql } con alias t).
 const { ROLES } = require('../../../utils/roles');
 
@@ -45,7 +46,9 @@ const RECURSOS = [
       { name: 'aprobados_sem2', label: 'Aprobaron II semestre', type: 'entero' },
       { name: 'aprobados_sem3', label: 'Aprobaron III semestre', type: 'entero' },
       { name: 'egresados', label: 'Aprobaron IV semestre (egresados)', type: 'entero' },
-      { name: 'graduados', label: 'Graduados', type: 'entero', required: true },
+      // No se edita (decisión del usuario, 2026-12-08): se calcula de las tesis registradas con sus estudiantes
+      // (reflejo.js); el valor guardado es el histórico del libro para las promociones sin registros.
+      { name: 'graduados', label: 'Graduados', type: 'entero', noEditable: true },
     ],
   },
   {
@@ -208,7 +211,7 @@ const RECURSOS = [
     llave: ['periodo'],
     ordenarPor: 't.periodo',
     // Los periodos con contratos en «Contratos OPS» calculan estas columnas (reflejo.js).
-    reflejados: ['promociones', 'n_ops', 'valor'],
+    reflejados: ['n_ops', 'valor'],
     nota: 'Los periodos con contratos registrados en «Contratos OPS» se calculan de ahí; los demás conservan el histórico del libro.',
     rolesLectura: SOLO_COORD,
     rolesEscritura: SOLO_COORD,
@@ -230,7 +233,7 @@ const RECURSOS = [
     categoria: 'financiero',
     llave: ['id_contrato'],
     conflicto: ['periodo', 'contratista', 'objeto'],
-    unirCohorte: true,
+    // Sin promoción (decisión del usuario, 2026-12-08): la columna contratos_ops.id_cohorte queda sin uso.
     ordenarPor: 't.periodo, t.contratista, t.objeto',
     rolesLectura: SOLO_COORD,
     rolesEscritura: SOLO_COORD,
@@ -238,7 +241,6 @@ const RECURSOS = [
       { name: 'periodo', label: 'Periodo', type: 'periodo', required: true },
       { name: 'contratista', label: 'Contratista', type: 'texto', required: true },
       { name: 'objeto', label: 'Objeto (curso o actividad)', type: 'texto', required: true },
-      { ...cohorte, required: false },
       { name: 'numero_contrato', label: 'N.° de contrato', type: 'texto' },
       { name: 'fecha_inicio', label: 'Fecha de inicio', type: 'fecha' },
       { name: 'fecha_fin', label: 'Fecha de terminación', type: 'fecha' },
@@ -371,8 +373,10 @@ const RECURSOS = [
     categoria: 'financiero',
     llave: ['clave'],
     ordenarPor: 't.clave',
+    // Solo internos (decisión del usuario, 2026-12-08): se consultan en la BD y no se editan desde la
+    // plataforma; los créditos obligatorios (PEP) y el plazo de titulación se muestran en el Panel general.
     rolesLectura: SOLO_COORD,
-    rolesEscritura: SOLO_COORD,
+    rolesEscritura: [],
     campos: [
       { name: 'clave', label: 'Clave', type: 'texto', required: true },
       { name: 'valor', label: 'Valor', type: 'numero', required: true },

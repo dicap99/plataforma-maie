@@ -42,6 +42,8 @@ const PESTANAS = [
 ]
 // «Contrataciones» y «Estudiantes de pregrado» llegan con su reflejo financiero.
 const REFLEJADAS = ['contrataciones', 'pregrado']
+// Hojas calculadas: su «Editar» lleva al registro de detalle del que salen (Datos del programa).
+const EDITAR_EN = { contrataciones: 'contratos-ops', pregrado: 'matriculas-financieras' }
 const HOJAS = PESTANAS.flatMap((p) => p.hojas.map((h) => h.id)).filter((id) => !REFLEJADAS.includes(id))
 
 const cargarHojas = async () => {
@@ -217,7 +219,7 @@ export default function PresupuestoDashboard() {
         </div>
         {/* «Datos» es solo consulta: la edición vive en Gestión académica › Datos del programa. */}
         {vista === 'datos' && recurso?.editable && (
-          <Link to={`/coordinacion/gestion?pestana=datos&hoja=${recurso.id === 'contrataciones' ? 'contratos-ops' : recurso.id}`}
+          <Link to={`/coordinacion/gestion?pestana=datos&hoja=${EDITAR_EN[recurso.id] ?? recurso.id}`}
             className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-semibold text-white no-underline shadow-xs hover:bg-violet-700">
             <Icono nombre="edit" className="text-[14px]" />
             <span>Editar</span>

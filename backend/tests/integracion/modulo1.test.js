@@ -485,19 +485,17 @@ describe('Importación (RF-ADM-01/02) y estadísticas (RF-ADM-05)', () => {
   });
 
   it('los contratos OPS con nombres calculan «Contrataciones» del periodo (solo Coordinación)', async () => {
-    const { rows: [ii] } = await db.query("SELECT id_cohorte FROM cohortes WHERE nombre = 'II'");
     const base = { periodo: '2031-A', valor: 1000000 };
-    const a = await coord.post('/admin/contratos-ops', { ...base, contratista: 'Ana Pérez', objeto: 'Robótica', id_cohorte: ii.id_cohorte });
+    const a = await coord.post('/admin/contratos-ops', { ...base, contratista: 'Ana Pérez', objeto: 'Robótica' });
     expect(a.status).toBe(201);
-    expect(a.body.data).toMatchObject({ cohorte: 'II' });
+    expect(a.body.data).not.toHaveProperty('cohorte'); // los contratos no registran promoción (2026-12-08)
     const b = await coord.post('/admin/contratos-ops', { ...base, contratista: 'Luis Gómez', objeto: 'Apoyo a laboratorios', valor: 500000 });
     expect(b.status).toBe(201);
-    expect(b.body.data).toMatchObject({ id_cohorte: null, cohorte: null });
     expect((await coord.post('/admin/contratos-ops', { ...base, contratista: 'Sin objeto' })).status).toBe(400);
 
     const reflejo = await coord.get('/admin/finanzas/reflejo');
     expect(reflejo.body.data.contrataciones.find((c) => c.periodo === '2031-A'))
-      .toMatchObject({ n_ops: 2, valor: 1500000, promociones: 'II', origen: 'gestion', sin_registro: true });
+      .toMatchObject({ n_ops: 2, valor: 1500000, origen: 'gestion', sin_registro: true });
     const docente = conToken(await login({ email: 'docente.prueba@udenar.edu.co', password: 'ClaveDocente2' }));
     expect((await docente.get('/admin/finanzas/reflejo')).status).toBe(403);
     expect((await docente.get('/admin/contratos-ops')).status).toBe(403);
@@ -530,6 +528,37 @@ describe('Importación (RF-ADM-01/02) y estadísticas (RF-ADM-05)', () => {
     expect((await coord.delete(`/admin/productos/${creado.body.data.id_producto}`)).status).toBe(200);
     expect((await coord.get('/admin/academico/reflejo')).body.data.produccion.find((p) => p.cohorte === 'II')?.origen ?? 'registro')
       .toBe('registro');
+  });
+
+  it('la tesis se registra con su(s) estudiante(s), que cuentan como graduados de la promoción', async () => {
+    const { rows: [ii] } = await db.query("SELECT id_cohorte FROM cohortes WHERE nombre = 'II'");
+    const est = (await coord.post('/usuarios', {
+      identificacion: '556', nombres: 'Tesis', apellidos: 'Prueba', email: 'tesis@udenar.edu.co', rol: 'estudiante', id_cohorte: ii.id_cohorte,
+    })).body.data;
+    const cita = 'Prueba, T. «Tesis de integración». Universidad de Nariño, 2026.';
+    let idTesis;
+    try {
+      // Sin estudiantes no se registra, ni por el CRUD genérico ni sin la lista.
+      expect((await coord.post('/admin/productos', { id_cohorte: ii.id_cohorte, tipo: 'Tesis', cita })).status).toBe(400);
+      expect((await coord.post('/admin/productos', { id_cohorte: ii.id_cohorte, tipo: 'Tesis', cita, id_estudiantes: [] })).status).toBe(400);
+      const creada = await coord.post('/admin/productos', { id_cohorte: ii.id_cohorte, tipo: 'Tesis', cita, anio: 2026, id_estudiantes: [est.id_usuario] });
+      expect(creada.status).toBe(201);
+      idTesis = creada.body.data.id_producto;
+      const estado = async () => (await db.query('SELECT estado FROM cohorte_estudiantes WHERE id_estudiante = $1', [est.id_usuario])).rows[0].estado;
+      expect(await estado()).toBe('graduado');
+      const promo = (await coord.get('/admin/academico/reflejo')).body.data.cohortes.find((c) => c.id_cohorte === ii.id_cohorte);
+      expect(promo).toMatchObject({ origen: 'gestion', graduados: 1 });
+      // No puede quedar sin estudiantes ni cambiar de tipo por edición.
+      expect((await coord.put(`/admin/productos/${idTesis}/estudiantes`, { estudiantes: [] })).status).toBe(400);
+      expect((await coord.put(`/admin/productos/${idTesis}`, { id_cohorte: ii.id_cohorte, tipo: 'Artículo', cita })).status).toBe(400);
+      // Al eliminarla, el estudiante deja de contar como graduado.
+      expect((await coord.delete(`/admin/productos/${idTesis}`)).status).toBe(200);
+      idTesis = null;
+      expect(await estado()).toBe('egresado');
+    } finally {
+      if (idTesis) await coord.delete(`/admin/productos/${idTesis}`);
+      await coord.delete(`/usuarios/${est.id_usuario}`);
+    }
   });
 
   it('ficha del estudiante (consulta) y participantes de un producto (solo de su promoción)', async () => {
@@ -583,8 +612,9 @@ describe('Importación (RF-ADM-01/02) y estadísticas (RF-ADM-05)', () => {
     expect(put.status).toBe(200);
     const { rows: [despues] } = await db.query('SELECT * FROM cohortes WHERE id_cohorte = $1', [ii.id_cohorte]);
     expect(despues).toMatchObject({ aprobados_sem1: 11, inscritos: ii.inscritos, matriculados: ii.matriculados, egresados: ii.egresados, graduados: ii.graduados });
-    // Enviarlas vacías sigue siendo un error.
-    expect((await coord.put(`/admin/cohortes/${ii.id_cohorte}`, { nombre: 'II', periodo_inicio: ii.periodo_inicio, periodo_fin: ii.periodo_fin, graduados: null })).status).toBe(400);
+    // «Graduados» no se edita (se calcula de las tesis): la API ignora el valor enviado y conserva el guardado.
+    expect((await coord.put(`/admin/cohortes/${ii.id_cohorte}`, { nombre: 'II', periodo_inicio: ii.periodo_inicio, periodo_fin: ii.periodo_fin, graduados: 99 })).status).toBe(200);
+    expect((await db.query('SELECT graduados FROM cohortes WHERE id_cohorte = $1', [ii.id_cohorte])).rows[0].graduados).toBe(ii.graduados);
 
     await coord.put(`/admin/cohortes/${ii.id_cohorte}`, { ...ii, aprobados_sem1: ii.aprobados_sem1 });
     await coord.delete(`/usuarios/${estudiante.id_usuario}`);
