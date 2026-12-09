@@ -196,11 +196,7 @@ const UsuarioEntrada = {
     telefono: { type: 'string', maxLength: 30, nullable: true, description: 'Teléfono de contacto (lo registra Coordinación)' },
     rol: { type: 'string', enum: TODOS },
     activo: { type: 'boolean', default: true },
-    id_docente: { type: 'string', format: 'uuid', nullable: true, description: 'Perfil docente a vincular (solo rol docente)' },
-    afiliacion: { type: 'string', enum: ['UDENAR', 'EXTERNO'], nullable: true, description: 'Docente: obligatoria si no tiene perfil' },
-    departamento: { type: 'string', maxLength: 150, nullable: true, description: 'Docente: departamento o unidad académica' },
-    universidad: { type: 'string', maxLength: 150, nullable: true, description: 'Docente externo: universidad o institución de afiliación' },
-    campos_formacion: { type: 'array', items: { type: 'string', maxLength: 100 }, description: 'Docente: campos de formación' },
+    id_docente: { type: 'string', format: 'uuid', nullable: true, description: 'Docente: perfil del directorio a vincular (obligatorio si no tiene perfil ni hay uno sin cuenta con su nombre). El perfil toma el nombre de la cuenta; afiliación, formación y demás se editan en /admin/docentes' },
     id_cohorte: { type: 'integer', nullable: true, description: 'Estudiante: promoción (null la quita). La beca y los beneficios se editan en /usuarios/{id}/beneficios' },
   },
 };
@@ -329,7 +325,7 @@ const construir = () => {
       '/admin/finanzas/reflejo': {
         get: {
           tags: ['Módulo 1 · General'], summary: 'Hojas financieras con su reflejo',
-          description: '«Contrataciones» por periodo: los periodos con contratos registrados en «Contratos OPS» (/admin/contratos-ops) calculan N.° OPS, valor y promociones; los demás conservan la hoja. Cada fila trae `origen` (gestion | registro). ' + roles(['coordinador']),
+          description: '«Contrataciones» por periodo: los periodos con contratos registrados en «Contratos OPS» (/admin/contratos-ops) calculan N.° OPS y valor; los demás conservan la hoja. Cada fila trae `origen` (gestion | registro). ' + roles(['coordinador']),
           responses: { 200: exito({ type: 'object', properties: { contrataciones: { type: 'array', items: { type: 'object' } } } }), ...errores(401, 403) },
         },
       },

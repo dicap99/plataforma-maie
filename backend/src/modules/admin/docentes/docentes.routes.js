@@ -6,6 +6,7 @@ const validate = require('../../../middlewares/validate');
 const { ROLES } = require('../../../utils/roles');
 const { PERIODO_REGEX } = require('../../../shared/crud/campos');
 const controller = require('./docentes.controller');
+const repository = require('./docentes.repository');
 
 const { DOCENTE, COORDINADOR } = ROLES;
 const router = Router();
@@ -28,5 +29,17 @@ router.get('/me/perfil', ...soloDocente, controller.obtenerPerfilPropio);
 router.get('/:id/perfil', ...soloCoord, idDocente, validate, controller.obtenerPerfil);
 router.post('/:id/cursos', ...soloCoord, idDocente, ...participacion, validate, controller.agregarCurso);
 router.delete('/:id/cursos/:idCurso', ...soloCoord, idDocente, idCurso, validate, controller.quitarCurso);
+
+// PUT del CRUD genérico («Docentes» en Datos del programa): el nombre de un perfil con cuenta se toma de los
+// nombres y apellidos de la cuenta (Usuarios) y aquí no cambia (decisión del usuario, 2026-12-08).
+router.put('/:id', ...soloCoord, async (req, res, next) => {
+  try {
+    const perfil = /^[0-9a-f-]{36}$/i.test(req.params.id) ? await repository.findById(req.params.id) : null;
+    if (perfil?.id_usuario && req.body) req.body.nombre_completo = perfil.nombre_completo;
+    next('router');
+  } catch (err) {
+    next(err);
+  }
+});
 
 module.exports = router;

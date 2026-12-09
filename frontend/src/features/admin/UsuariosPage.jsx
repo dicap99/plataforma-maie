@@ -7,7 +7,6 @@ import { useAuth } from '../../context/AuthContext.jsx'
 import Modal from '../../components/common/Modal.jsx'
 import { Cargando, ErrorApi } from '../../components/common/Estado.jsx'
 import Icono from '../../components/common/Icono.jsx'
-import SelectorCampos from './SelectorCampos.jsx'
 import CursosDocente from './CursosDocente.jsx'
 import FichaUsuario from './FichaUsuario.jsx'
 import PregradoEvaluacionPage from '../evalDocente/PregradoEvaluacionPage.jsx'
@@ -27,7 +26,7 @@ const nuevoSegunVista = (vista) => (vista === 'posgrado' ? { rol: 'estudiante', 
     : { rol: vista === 'coordinacion' ? 'coordinador' : 'docente' })
 const VACIO = {
   identificacion: '', nombres: '', apellidos: '', email: '', telefono: '', rol: 'docente', activo: true,
-  id_docente: '', afiliacion: '', departamento: '', universidad: '', campos_formacion: [], id_cohorte: '',
+  id_docente: '', id_cohorte: '',
 }
 const separarCampos = (texto) => String(texto ?? '').split(/\n|,|\s-\s|\+/).map((c) => c.replace(/^[-•\s]+/, '').trim()).filter(Boolean)
 
@@ -49,8 +48,9 @@ function CursosDeDocente({ usuario, onClose }) {
 }
 
 // Usuarios y roles (RNF-SEG-01), pestaña de Gestión académica. Coordinación registra los datos de contacto
-// (correo y teléfono) y lo propio de cada rol: el estudiante con su promoción, y el docente con su afiliación
-// y campos de formación (perfil de la hoja «Docentes», RF-ADM-06). Los beneficios del estudiante por
+// (correo y teléfono) y lo propio de cada rol: el estudiante con su promoción, y el docente con el perfil del
+// directorio al que se vincula (su afiliación, formación, etc. se editan en Datos del programa → Docentes,
+// decisión del usuario, 2026-12-08). Los beneficios del estudiante por
 // semestre se editan en la pestaña «Beneficios». Información académica refleja estos datos.
 // Usuarios por rol (decisión del usuario, 2026-11-24), con el mismo tratamiento que las OPS: por cada promoción
 // se muestran los estudiantes registrados y, hasta completar los matriculados que reporta el libro, renglones
@@ -68,9 +68,9 @@ export default function UsuariosPage({ embebido = false }) {
   const usuarios = useApi(usuariosApi.listarUsuarios)
   const docentes = useApi(() => adminApi.listar('docentes'))
   const cohortes = useApi(() => adminApi.listar('cohortes'))
-  const campos = useApi(usuariosApi.camposFormacion)
   const [editando, setEditando] = useState(null) // null | VACIO | usuario
   const [cursosDe, setCursosDe] = useState(null) // usuario docente cuyos cursos se editan
+  const [nuevaPromocion, setNuevaPromocion] = useState(false)
   const [fichaDe, setFichaDe] = useState(null)
   const [temporal, setTemporal] = useState(null) // { usuario, password } que se muestra una sola vez
   const [parametros] = useSearchParams()
@@ -99,9 +99,7 @@ export default function UsuariosPage({ embebido = false }) {
     }
   }
   const editar = (u) => setEditando({
-    ...u, telefono: u.telefono ?? '', id_docente: u.id_docente ?? '', afiliacion: u.afiliacion ?? '',
-    departamento: u.departamento ?? '', universidad: u.universidad ?? '',
-    campos_formacion: separarCampos(u.campo_formacion), id_cohorte: u.id_cohorte ? String(u.id_cohorte) : '',
+    ...u, telefono: u.telefono ?? '', id_docente: u.id_docente ?? '', id_cohorte: u.id_cohorte ? String(u.id_cohorte) : '',
   })
 
   const q = busqueda.trim().toLowerCase()
@@ -146,6 +144,14 @@ export default function UsuariosPage({ embebido = false }) {
             const visibles = registrados.filter(coincide)
             if (q && !visibles.length) return null
             return [
+              <tr key={`t-${c.id_cohorte}`} className="bg-slate-50 font-semibold">
+                <td colSpan={5}>Promoción {c.nombre} ({c.periodo_inicio} a {c.periodo_fin ?? 'en curso'}) · {n} matriculado(s) reportado(s) · {registrados.length} registrado(s)</td>
+                <td className="acciones">
+                  <button type="button" className="btn-enlace" onClick={() => setEditando({ ...VACIO, rol: 'estudiante', id_cohorte: String(c.id_cohorte) })}>
+                    Agregar estudiante
+                  </button>
+                </td>
+              </tr>,
               ...visibles.map((u) => (
                 <tr key={u.id_usuario}>
                   <td>{u.apellidos} {u.nombres}</td><td>{u.identificacion}</td><td>{u.email}</td>
@@ -155,14 +161,18 @@ export default function UsuariosPage({ embebido = false }) {
               ...Array.from({ length: faltan }, (_, i) => pendiente(`p-${c.id_cohorte}-${i}`,
                 `Promoción ${c.nombre} · estudiante ${registrados.length + i + 1} de ${n} · por registrar`,
                 () => setEditando({ ...VACIO, rol: 'estudiante', id_cohorte: String(c.id_cohorte) }), 6)),
-              <tr key={`t-${c.id_cohorte}`} className="bg-slate-50 font-semibold">
-                <td colSpan={6}>Promoción {c.nombre} ({c.periodo_inicio} a {c.periodo_fin ?? 'en curso'}) · {n} matriculado(s) reportado(s) · {registrados.length} registrado(s)</td>
-              </tr>,
             ]
           })}
         </tbody>
         <tfoot>
           <tr className="font-bold"><td colSpan={6}>Total: {reportados} matriculados reportados · {registradosTotal} registrados en la plataforma</td></tr>
+          <tr>
+            <td colSpan={6}>
+              <button type="button" className="btn btn-secundario" aria-label="Agregar promoción" onClick={() => setNuevaPromocion(true)}>
+                <Icono nombre="add" className="text-[18px]" /> Agregar promoción
+              </button>
+            </td>
+          </tr>
         </tfoot>
       </table>
     )
@@ -266,13 +276,6 @@ export default function UsuariosPage({ embebido = false }) {
           </button>
         </div>
       </div>
-      {vista === 'posgrado' && (
-        <p className="m-0 max-w-4xl texto-suave">
-          Aquí se registra la información básica de cada usuario. Por cada promoción, los renglones «por registrar» completan
-          los matriculados que reporta el libro. La ficha consulta sus materias por semestre (con las electivas), beneficios y
-          producción, que se registran en su sección (Asignación por semestre y Datos del programa).
-        </p>
-      )}
       <ErrorApi error={usuarios.error} onReintentar={usuarios.recargar} />
       <ErrorApi error={errorAccion} />
       {vista === 'pregrado' && <PregradoEvaluacionPage embebido />}
@@ -281,18 +284,18 @@ export default function UsuariosPage({ embebido = false }) {
       {fichaDe && <FichaUsuario usuario={fichaDe} onClose={() => setFichaDe(null)} />}
       {temporal && <ContrasenaTemporal {...temporal} onClose={() => setTemporal(null)} />}
       {cursosDe && <CursosDeDocente usuario={cursosDe} onClose={() => { setCursosDe(null); docentes.recargar() }} />}
+      {nuevaPromocion && (
+        <FormularioPromocion promociones={promociones} onClose={() => setNuevaPromocion(false)} onGuardado={cohortes.recargar} />
+      )}
       {editando && (
         <FormularioUsuario
           inicial={editando}
-          docentes={docentes.data ?? []}
           cohortes={[...(cohortes.data ?? [])].sort((a, b) => (a.periodo_inicio < b.periodo_inicio ? 1 : -1))}
-          campos={campos.data ?? []}
           onClose={() => setEditando(null)}
           onGuardado={(creado) => {
             if (creado?.password_temporal) setTemporal({ usuario: creado, password: creado.password_temporal })
             usuarios.recargar()
             docentes.recargar()
-            campos.recargar()
           }}
         />
       )}
@@ -327,7 +330,81 @@ function ContrasenaTemporal({ usuario, password, onClose }) {
   )
 }
 
-function FormularioUsuario({ inicial, docentes, cohortes, campos, onClose, onGuardado }) {
+// Promoción nueva desde «Estudiantes de posgrado»: solo nombre, periodos y cifras del I semestre; el resto de la
+// hoja «Promociones y estudiantes» se completa en Datos del programa (decisión del usuario, 2026-12-08).
+const ROMANOS = [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']]
+const aRomano = (n) => ROMANOS.reduce((r, [v, l]) => { while (n >= v) { r += l; n -= v } return r }, '')
+const deRomano = (t) => {
+  const v = { I: 1, V: 5, X: 10 }
+  const l = String(t).toUpperCase().split('').map((c) => v[c])
+  if (!l.length || l.some((x) => !x)) return 0
+  return l.reduce((s, x, i) => s + (x < (l[i + 1] ?? 0) ? -x : x), 0)
+}
+// Suma semestres a un periodo AAAA-A/B.
+const sumarSemestres = (periodo, n) => {
+  const m = /^(\d{4})-([AB])$/i.exec(periodo ?? '')
+  if (!m) return ''
+  const i = Number(m[1]) * 2 + (m[2].toUpperCase() === 'B' ? 1 : 0) + n
+  return `${Math.floor(i / 2)}-${i % 2 ? 'B' : 'A'}`
+}
+
+function FormularioPromocion({ promociones, onClose, onGuardado }) {
+  const ultima = promociones[promociones.length - 1]
+  const inicio = ultima ? sumarSemestres(ultima.periodo_inicio, 1) : ''
+  const [v, setV] = useState({
+    nombre: aRomano(Math.max(0, ...promociones.map((c) => deRomano(c.nombre))) + 1),
+    periodo_inicio: inicio, periodo_fin: sumarSemestres(inicio, 3), inscritos: '', matriculados: '',
+  })
+  const [errores, setErrores] = useState([])
+  const [guardando, setGuardando] = useState(false)
+  const campo = (nombre) => ({ id: `p-${nombre}`, value: v[nombre], onChange: (e) => setV({ ...v, [nombre]: e.target.value }) })
+  const periodo = { pattern: '\\d{4}-[ABab]', placeholder: 'AAAA-A', required: true }
+
+  const enviar = async (e) => {
+    e.preventDefault()
+    setGuardando(true)
+    setErrores([])
+    try {
+      await adminApi.crear({ id: 'cohortes' }, {
+        nombre: v.nombre.trim(), periodo_inicio: v.periodo_inicio.toUpperCase(), periodo_fin: v.periodo_fin.toUpperCase(),
+        inscritos: Number(v.inscritos), matriculados: Number(v.matriculados),
+      })
+      onGuardado()
+      onClose()
+    } catch (err) {
+      setErrores(Array.isArray(err.details) ? err.details.map((d) => d.msg) : [err.message])
+    } finally {
+      setGuardando(false)
+    }
+  }
+
+  return (
+    <Modal titulo="Agregar promoción" onClose={onClose} ancho={520}>
+      <form onSubmit={enviar}>
+        <p className="m-0 mb-space-sm text-title-md font-semibold text-primary">
+          Promoción {v.nombre || '…'} ({v.periodo_inicio || '…'} a {v.periodo_fin || '…'})
+        </p>
+        <div className="form-grid">
+          <div className="campo"><label htmlFor="p-nombre">Promoción *</label><input required maxLength={20} {...campo('nombre')} /></div>
+          <div className="campo" />
+          <div className="campo"><label htmlFor="p-periodo_inicio">Inicio *</label><input {...periodo} {...campo('periodo_inicio')}
+            onChange={(e) => setV({ ...v, periodo_inicio: e.target.value, periodo_fin: sumarSemestres(e.target.value, 3) || v.periodo_fin })} /></div>
+          <div className="campo"><label htmlFor="p-periodo_fin">Fin *</label><input {...periodo} {...campo('periodo_fin')} /></div>
+          <div className="campo"><label htmlFor="p-inscritos">Inscritos al I semestre *</label><input type="number" min={0} step={1} required {...campo('inscritos')} /></div>
+          <div className="campo"><label htmlFor="p-matriculados">Matriculados al I semestre *</label><input type="number" min={0} step={1} required {...campo('matriculados')} /></div>
+        </div>
+        <p className="texto-suave">Las demás cifras de la promoción se completan en Datos del programa → Promociones y estudiantes.</p>
+        {errores.length > 0 && <ul className="alerta-error" role="alert">{errores.map((m) => <li key={m}>{m}</li>)}</ul>}
+        <div className="modal-acciones">
+          <button type="button" className="btn btn-secundario" onClick={onClose}>Cancelar</button>
+          <button className="btn btn-primario" disabled={guardando}>{guardando ? 'Guardando…' : 'Agregar promoción'}</button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+function FormularioUsuario({ inicial, cohortes, onClose, onGuardado }) {
   const nuevo = !inicial.id_usuario
   // Un estudiante existente sin promoción es de pregrado.
   const [v, setV] = useState(() => ({
@@ -340,19 +417,6 @@ function FormularioUsuario({ inicial, docentes, cohortes, campos, onClose, onGua
   const [errores, setErrores] = useState([])
   const [guardando, setGuardando] = useState(false)
   const campo = (nombre) => ({ id: `u-${nombre}`, value: v[nombre] ?? '', onChange: (e) => setV({ ...v, [nombre]: e.target.value }) })
-  // Perfiles sin cuenta (p. ej. importados del Excel) o el propio, para vincular.
-  const perfilesLibres = docentes.filter((d) => !d.id_usuario || d.id_docente === inicial.id_docente)
-
-  const vincular = (idDocente) => {
-    const p = docentes.find((d) => d.id_docente === idDocente)
-    setV({
-      ...v, id_docente: idDocente,
-      ...(p ? {
-        afiliacion: p.afiliacion, campos_formacion: separarCampos(p.campo_formacion),
-        departamento: p.departamento ?? '', universidad: p.universidad ?? '',
-      } : {}),
-    })
-  }
 
   const enviar = async (e) => {
     e.preventDefault()
@@ -363,11 +427,6 @@ function FormularioUsuario({ inicial, docentes, cohortes, campos, onClose, onGua
       identificacion: v.identificacion, nombres: v.nombres, apellidos: v.apellidos, email: v.email, telefono: v.telefono.trim() || null,
       rol: v.rol, activo: v.activo,
       id_docente: esDocente ? v.id_docente || null : null,
-      // La universidad solo aplica a los externos; al pasar a UDENAR se borra.
-      ...(esDocente ? {
-        afiliacion: v.afiliacion || null, campos_formacion: v.campos_formacion, departamento: v.departamento,
-        universidad: v.afiliacion === 'EXTERNO' ? v.universidad : '',
-      } : {}),
       ...(esEstudiante ? { id_cohorte: !esPregrado && v.id_cohorte ? Number(v.id_cohorte) : null } : {}),
     }
     try {
@@ -411,7 +470,7 @@ function FormularioUsuario({ inicial, docentes, cohortes, campos, onClose, onGua
           {esPregrado && (
             <p className="campo-ancho m-0 texto-suave">
               El estudiante de pregrado no pertenece a una promoción de la maestría. Sus materias se registran en
-              «Asignación por semestre» (Matrícula académica) y su pago en Matrícula financiera.
+              «Oferta académica» (Matrícula académica) y su pago en Matrícula financiera.
             </p>
           )}
 
@@ -435,44 +494,12 @@ function FormularioUsuario({ inicial, docentes, cohortes, campos, onClose, onGua
             </fieldset>
           )}
 
-          {v.rol === 'docente' && (
-            <fieldset className="campo-ancho flex flex-col gap-space-sm rounded-xl border border-outline-variant p-space-sm">
-              <legend className="px-1 text-label-md font-semibold text-primary">Perfil docente</legend>
-              <div className="campo">
-                <span id="u-afiliacion" className="font-semibold">Afiliación *</span>
-                <div className="flex gap-space-md" role="radiogroup" aria-labelledby="u-afiliacion">
-                  {[['UDENAR', 'UDENAR'], ['EXTERNO', 'Externo']].map(([valor, etiqueta]) => (
-                    <label key={valor} className="campo-check">
-                      <input type="radio" name="afiliacion" value={valor} checked={v.afiliacion === valor} required
-                        onChange={() => setV({ ...v, afiliacion: valor })} />
-                      {etiqueta}
-                    </label>
-                  ))}
-                </div>
-              </div>
-              <div className="form-grid">
-                <div className="campo">
-                  <label htmlFor="u-departamento">Departamento o unidad</label>
-                  <input maxLength={150} placeholder="Departamento de Electrónica" {...campo('departamento')} />
-                </div>
-                {v.afiliacion === 'EXTERNO' && (
-                  <div className="campo">
-                    <label htmlFor="u-universidad">Universidad</label>
-                    <input maxLength={150} placeholder="Institución de afiliación" {...campo('universidad')} />
-                  </div>
-                )}
-              </div>
-              <SelectorCampos opciones={campos} valor={v.campos_formacion} onChange={(lista) => setV({ ...v, campos_formacion: lista })} />
-              {perfilesLibres.length > 0 && (
-                <div className="campo">
-                  <label htmlFor="u-id_docente">Vincular a un perfil registrado (opcional)</label>
-                  <select id="u-id_docente" value={v.id_docente} onChange={(e) => vincular(e.target.value)}>
-                    <option value="">Crear o usar el perfil con su nombre</option>
-                    {perfilesLibres.map((d) => <option key={d.id_docente} value={d.id_docente}>{d.nombre_completo} ({d.afiliacion})</option>)}
-                  </select>
-                </div>
-              )}
-            </fieldset>
+          {/* Sin opciones de perfil (decisión del usuario, 2026-12-08): la cuenta se vincula al perfil del renglón
+              «por registrar» desde el que se abrió, o al perfil de Datos del programa → Docentes con el mismo nombre. */}
+          {v.rol === 'docente' && !v.id_docente && (
+            <p className="campo-ancho m-0 texto-suave">
+              El docente debe estar registrado en Datos del programa → Docentes; la cuenta se vincula a su perfil por el nombre.
+            </p>
           )}
 
           <label className="campo-check campo-ancho">

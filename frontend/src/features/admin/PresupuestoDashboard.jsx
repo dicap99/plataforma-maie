@@ -35,7 +35,7 @@ const PESTANAS = [
     icono: 'payments',
     filtro: 'periodos',
     hojas: [
-      { id: 'transferencias', etiqueta: 'Transferencias Vicerrectoría Académica', icono: 'swap_horiz' },
+      { id: 'transferencias', etiqueta: 'Transferencias Vicerrectoría Académica', nota: '(Docentes)', icono: 'swap_horiz' },
       { id: 'contrataciones', etiqueta: 'Contrataciones OPS', icono: 'contract' },
     ],
   },
@@ -203,7 +203,7 @@ export default function PresupuestoDashboard() {
                     hojaId === h.id ? 'bg-white text-violet-700 font-bold shadow-xs' : 'text-slate-600 hover:text-slate-900'
                   }`}>
                   <Icono nombre={h.icono} className="text-[14px]" />
-                  <span>{h.etiqueta}</span>
+                  <span className="leading-tight">{h.etiqueta}{h.nota && <span className="block font-normal opacity-80">{h.nota}</span>}</span>
                 </button>
               ))}
             </div>

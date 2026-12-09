@@ -9,35 +9,28 @@ const repository = require('./usuarios.repository');
 
 const noEncontrado = () => ApiError.notFound('Usuario no encontrado');
 
-// Docente: deja el usuario vinculado a un perfil (el indicado, el que ya tenía, uno sin cuenta con el
-// mismo nombre o uno nuevo) y guarda en él la afiliación (con departamento y universidad) y los campos
-// de formación.
+// Docente: deja la cuenta vinculada a un perfil del directorio (el indicado, el que ya tenía o uno sin cuenta
+// con el mismo nombre) y le pone al perfil el nombre de la cuenta. La afiliación, la formación y el resto del
+// perfil se editan solo en Datos del programa → Docentes (decisión del usuario, 2026-12-08).
 const guardarPerfilDocente = async (cliente, idUsuario, body) => {
-  // Solo se cambian los datos enviados (undefined = conservar); un texto vacío borra el dato.
-  const texto = (v) => (v === undefined ? undefined : v?.trim() || null);
-  const campos = body.campos_formacion ? [...new Set(body.campos_formacion.map((c) => c.trim()).filter(Boolean))] : undefined;
-  const perfil = {
-    afiliacion: body.afiliacion ?? undefined,
-    campo_formacion: campos && (campos.join(repository.SEPARADOR_CAMPOS) || null),
-    departamento: texto(body.departamento),
-    // La universidad solo aplica a los externos: un docente UDENAR no la conserva.
-    universidad: body.afiliacion === 'UDENAR' ? null : texto(body.universidad),
-  };
-  if (body.id_docente) {
-    if (!(await repository.vincularDocente(cliente, idUsuario, body.id_docente))) throw ApiError.badRequest('El perfil docente indicado no existe');
-    return repository.actualizarPerfil(cliente, body.id_docente, perfil);
-  }
-  const propio = await repository.perfilDe(cliente, idUsuario);
-  if (propio) return repository.actualizarPerfil(cliente, propio.id_docente, perfil);
   const nombre = `${body.nombres.trim()} ${body.apellidos.trim()}`;
-  const homonimo = await repository.perfilPorNombre(cliente, nombre);
-  if (homonimo && homonimo.id_usuario) throw ApiError.conflict(`Ya existe un perfil docente de «${nombre}» vinculado a otra cuenta`);
-  if (homonimo) {
-    await repository.vincularDocente(cliente, idUsuario, homonimo.id_docente);
-    return repository.actualizarPerfil(cliente, homonimo.id_docente, perfil);
+  let idDocente = body.id_docente;
+  if (idDocente) {
+    const perfil = await repository.perfilPorId(cliente, idDocente);
+    if (!perfil) throw ApiError.badRequest('El perfil docente indicado no existe');
+    if (perfil.id_usuario && perfil.id_usuario !== idUsuario) throw ApiError.conflict('El perfil docente indicado ya está vinculado a otra cuenta');
+    await repository.vincularDocente(cliente, idUsuario, idDocente);
+  } else {
+    idDocente = (await repository.perfilDe(cliente, idUsuario))?.id_docente;
+    if (!idDocente) {
+      const homonimo = await repository.perfilPorNombre(cliente, nombre);
+      if (homonimo?.id_usuario) throw ApiError.conflict(`Ya existe un perfil docente de «${nombre}» vinculado a otra cuenta`);
+      if (!homonimo) throw ApiError.badRequest('Seleccione el perfil del docente; si no existe, regístrelo primero en Datos del programa → Docentes');
+      idDocente = homonimo.id_docente;
+      await repository.vincularDocente(cliente, idUsuario, idDocente);
+    }
   }
-  if (!perfil.afiliacion) throw ApiError.badRequest('Indique si el docente es UDENAR o externo');
-  return repository.crearPerfil(cliente, idUsuario, { ...perfil, nombre_completo: nombre });
+  await repository.renombrarPerfil(cliente, idDocente, nombre);
 };
 
 // Crea/actualiza el usuario con lo propio de su rol (perfil docente, o promoción del estudiante) en una
@@ -45,13 +38,11 @@ const guardarPerfilDocente = async (cliente, idUsuario, body) => {
 // «Beneficios» (beneficios.service.js), como se acordó en la asesoría del 20-oct-2026.
 // `passwordHash`: solo lo fija la plataforma (contraseña temporal al crear); nunca sale del cuerpo de la petición.
 const guardar = async (id, body, passwordHash = null) => {
-  // Teléfono: sin enviar se conserva (como los datos del perfil docente); vacío lo borra.
+  // Teléfono: sin enviar se conserva; vacío lo borra.
   const datos = { ...body, telefono: body.telefono === undefined ? undefined : body.telefono?.trim() || null, password_hash: passwordHash };
   const esDocente = body.rol === ROLES.DOCENTE;
   const esEstudiante = body.rol === ROLES.ESTUDIANTE;
-  if ((body.id_docente || body.afiliacion || body.departamento || body.universidad || body.campos_formacion?.length) && !esDocente) {
-    throw ApiError.badRequest('El perfil docente (afiliación, departamento, universidad y campos de formación) es solo para el rol docente');
-  }
+  if (body.id_docente && !esDocente) throw ApiError.badRequest('El perfil docente es solo para el rol docente');
   if (body.id_cohorte && !esEstudiante) throw ApiError.badRequest('La promoción es solo para el rol estudiante');
   if (body.id_cohorte && !(await repository.existeCohorte(body.id_cohorte))) throw ApiError.badRequest('La promoción indicada no existe');
 

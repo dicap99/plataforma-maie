@@ -14,6 +14,7 @@ const ApiError = require('../../../utils/ApiError');
 const { ROLES } = require('../../../utils/roles');
 const db = require('../../../config/db');
 const { sincronizarGraduados } = require('./graduados');
+const { TIPOS_PRODUCTO } = require('../recursos/recursos.definicion');
 
 const router = Router();
 const filas = async (sql, params) => (await db.query(sql, params)).rows;
@@ -31,27 +32,34 @@ const estudiantesDePromocion = async (cliente, idCohorte, ids) => {
 const productoActual = async (idProducto) =>
   (await filas('SELECT id_producto, id_cohorte, tipo FROM productos_investigacion WHERE id_producto = $1', [idProducto]))[0] ?? null;
 
-// POST /admin/productos con tipo «Tesis»: { id_cohorte, cita, anio?, enlace?, id_estudiantes: [uuid] } en una sola
-// transacción. Los demás tipos siguen al CRUD genérico.
-router.post('/', ...soloCoord, (req, res, next) => (req.body?.tipo === 'Tesis' ? next() : next('router')),
+// POST /admin/productos con sus estudiantes: { tipo, id_cohorte, cita, anio?, enlace?, id_estudiantes: [uuid] } en
+// una sola transacción (cualquier tipo, decisión del usuario, 2026-12-08). La tesis exige al menos un estudiante.
+// «estudiantes» (texto) se llena con sus nombres. Sin id_estudiantes (p. ej. la importación) sigue al CRUD genérico.
+router.post('/', ...soloCoord, (req, res, next) => (req.body?.tipo === 'Tesis' || Array.isArray(req.body?.id_estudiantes) ? next() : next('router')),
+  body('tipo').isIn(TIPOS_PRODUCTO).withMessage(`El tipo debe ser uno de: ${TIPOS_PRODUCTO.join(', ')}`),
   body('id_cohorte').isInt({ min: 1 }).withMessage('Promoción inválida').toInt(),
   body('cita').isString().trim().notEmpty().withMessage('La cita bibliográfica es obligatoria'),
   body('anio').optional({ nullable: true }).isInt({ min: 1990, max: 2100 }).withMessage('Año inválido').toInt(),
   body('enlace').optional({ nullable: true }).isString().isLength({ max: 255 }),
-  body('id_estudiantes').isArray({ min: 1, max: 20 }).withMessage(SIN_ESTUDIANTES),
+  body('id_estudiantes').if(body('tipo').equals('Tesis')).isArray({ min: 1, max: 20 }).withMessage(SIN_ESTUDIANTES),
+  body('id_estudiantes').optional().isArray({ max: 20 }).withMessage('Hasta 20 estudiantes por producto'),
   body('id_estudiantes.*').isUUID().withMessage('Estudiante inválido'), validate,
   asyncHandler(async (req, res) => {
-    const { id_cohorte: idCohorte, cita, anio = null, enlace = null } = req.body;
-    const ids = [...new Set(req.body.id_estudiantes)];
+    const { tipo, id_cohorte: idCohorte, cita, anio = null, enlace = null } = req.body;
+    const ids = [...new Set(req.body.id_estudiantes ?? [])];
     const creado = await db.withTransaction(async (cliente) => {
       const ajenos = await estudiantesDePromocion(cliente, idCohorte, ids);
-      if (ajenos.length) throw ApiError.badRequest('Hay estudiantes que no son de la promoción de la tesis', ajenos);
+      if (ajenos.length) throw ApiError.badRequest('Hay estudiantes que no son de la promoción del producto', ajenos);
+      const { rows: [nombres] } = await cliente.query(
+        `SELECT string_agg(apellidos || ' ' || nombres, ', ' ORDER BY apellidos, nombres) AS texto FROM usuarios
+         WHERE id_usuario = ANY($1::uuid[])`, [ids]);
       const { rows: [p] } = await cliente.query(
-        `INSERT INTO productos_investigacion (id_cohorte, tipo, cita, anio, enlace) VALUES ($1, 'Tesis', $2, $3, $4)
-         ON CONFLICT (id_cohorte, tipo, cita) DO NOTHING RETURNING id_producto`, [idCohorte, cita, anio, enlace || null]);
-      if (!p) throw ApiError.conflict('Ya existe una tesis con esa cita en la promoción');
-      await cliente.query('INSERT INTO producto_estudiantes (id_producto, id_estudiante) SELECT $1, unnest($2::uuid[])', [p.id_producto, ids]);
-      await sincronizarGraduados(cliente, idCohorte);
+        `INSERT INTO productos_investigacion (id_cohorte, tipo, cita, anio, enlace, estudiantes) VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (id_cohorte, tipo, cita) DO NOTHING RETURNING id_producto`,
+        [idCohorte, tipo, cita, anio, enlace || null, nombres?.texto ?? null]);
+      if (!p) throw ApiError.conflict(`Ya existe un producto «${tipo}» con esa cita en la promoción`);
+      if (ids.length) await cliente.query('INSERT INTO producto_estudiantes (id_producto, id_estudiante) SELECT $1, unnest($2::uuid[])', [p.id_producto, ids]);
+      if (tipo === 'Tesis') await sincronizarGraduados(cliente, idCohorte);
       return p;
     });
     const [fila] = await filas(`SELECT p.*, h.nombre AS cohorte FROM productos_investigacion p JOIN cohortes h USING (id_cohorte)
@@ -66,7 +74,7 @@ router.put('/:id', ...soloCoord, ...id, validate, asyncHandler(async (req, res, 
   if (actual && (actual.tipo === 'Tesis') !== (req.body?.tipo === 'Tesis')) {
     throw ApiError.badRequest(actual.tipo === 'Tesis'
       ? 'Una tesis no puede cambiar de tipo: elimínela y registre el producto correcto'
-      : 'Para registrar una tesis use «Agregar tesis» (requiere sus estudiantes)');
+      : 'Para registrar una tesis use «Agregar registro» con el tipo Tesis (requiere sus estudiantes)');
   }
   if (actual?.tipo === 'Tesis' && Number(req.body?.id_cohorte) !== actual.id_cohorte) {
     throw ApiError.badRequest('Una tesis no puede cambiar de promoción: elimínela y regístrela en la promoción correcta');

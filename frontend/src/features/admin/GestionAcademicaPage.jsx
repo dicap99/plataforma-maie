@@ -403,11 +403,7 @@ function ClasesPanel({ clases, catalogo, onCambio }) {
   }
   return (
     <section className="flex flex-col gap-space-md rounded-xl bg-surface-container-lowest p-space-md shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-space-sm">
-        <p className="max-w-3xl text-body-sm text-on-surface-variant">
-          Cada materia tiene un identificador único y cubre un curso del plan, del que toma los RA que evalúa. Los
-          docentes no se fijan aquí: se asignan en cada semestre al ofertar la materia.
-        </p>
+      <div className="flex flex-wrap items-center justify-end gap-space-sm">
         <button type="button" className="btn btn-primario" onClick={() => setEditando('nueva')}>
           <Icono nombre="add" className="text-[18px]" /> Nueva materia
         </button>
@@ -452,7 +448,7 @@ function ClasesPanel({ clases, catalogo, onCambio }) {
 const PESTANAS = [
   ['usuarios', 'Usuarios'],
   ['clases', 'Materias'],
-  ['semestre', 'Asignación por semestre'],
+  ['semestre', 'Oferta académica'],
   ['datos', 'Datos del programa'],
 ]
 const PESTANA_INICIAL = PESTANAS[0][0]

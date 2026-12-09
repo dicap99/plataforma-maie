@@ -60,12 +60,7 @@ export default function ContratacionesOpsPanel({ recurso, cohortes }) {
 
   return (
     <section className="flex flex-col gap-space-md">
-      <div className="flex flex-wrap items-center justify-between gap-space-sm">
-        <p className="m-0 max-w-3xl text-body-sm text-on-surface-variant">
-          Un renglón por contrato. Los renglones en blanco son contratos reportados en el libro que aún no tienen su
-          detalle: use «Registrar» para completarlos. El total de cada semestre es el dinero reportado; cuando se
-          registren todos sus contratos, se calcula de ellos.
-        </p>
+      <div className="flex flex-wrap items-center justify-end gap-space-sm">
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn btn-secundario" onClick={exportar} disabled={exportando}>
             <Icono nombre="file_download" className="text-[18px]" /> {exportando ? 'Exportando…' : 'Exportar a Excel'}

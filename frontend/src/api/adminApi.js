@@ -7,7 +7,8 @@ export const listarRecursos = () => client.get('/admin/recursos')
 export const listar = (recursoId) => client.get(`/admin/${recursoId}`)
 export const crear = (recurso, datos) => client.post(`/admin/${recurso.id}`, datos)
 // Tesis con su(s) estudiante(s) en una sola operación (cuentan como graduados de su promoción).
-export const crearTesis = (datos) => client.post('/admin/productos', { ...datos, tipo: 'Tesis' })
+// Producto de investigación de cualquier tipo con sus estudiantes (la tesis exige al menos uno).
+export const crearProducto = (datos) => client.post('/admin/productos', datos)
 export const actualizar = (recurso, fila, datos) => client.put(`/admin/${recurso.id}/${rutaLlave(recurso, fila)}`, datos)
 export const eliminar = (recurso, fila) => client.delete(`/admin/${recurso.id}/${rutaLlave(recurso, fila)}`)
 

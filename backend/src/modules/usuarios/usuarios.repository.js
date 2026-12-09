@@ -2,6 +2,7 @@
 // Tablas: usuarios, docentes_perfil (perfil del docente: afiliación y campos de formación),
 // cohorte_estudiantes (promoción y beca del estudiante), estudiante_beneficios (beneficios por semestre)
 const db = require('../../config/db');
+const ApiError = require('../../utils/ApiError');
 
 // Separador con el que se guardan varios campos de formación en docentes_perfil.campo_formacion.
 const SEPARADOR_CAMPOS = ', ';
@@ -106,25 +107,17 @@ const perfilDe = async (cliente, idUsuario) =>
 const perfilPorNombre = async (cliente, nombre) =>
   (await cliente.query('SELECT id_docente, id_usuario FROM docentes_perfil WHERE LOWER(nombre_completo) = LOWER($1)', [nombre])).rows[0] ?? null;
 
-const crearPerfil = async (cliente, idUsuario, p) =>
-  (await cliente.query(
-    `INSERT INTO docentes_perfil (id_usuario, nombre_completo, afiliacion, campo_formacion, departamento, universidad)
-     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id_docente`,
-    [idUsuario, p.nombre_completo, p.afiliacion, p.campo_formacion ?? null, p.departamento ?? null, p.universidad ?? null],
-  )).rows[0].id_docente;
+const perfilPorId = async (cliente, idDocente) =>
+  (await cliente.query('SELECT id_docente, id_usuario FROM docentes_perfil WHERE id_docente = $1', [idDocente])).rows[0] ?? null;
 
-// Datos del perfil docente que Coordinación registra desde el formulario de Usuarios (el resto del perfil
-// se edita en la hoja «Docentes» de Información académica).
-const CAMPOS_PERFIL_DESDE_USUARIO = ['afiliacion', 'campo_formacion', 'departamento', 'universidad'];
-
-// Actualiza los datos enviados del perfil; los que llegan como undefined se conservan.
-const actualizarPerfil = async (cliente, idDocente, p) => {
-  const enviados = CAMPOS_PERFIL_DESDE_USUARIO.filter((c) => p[c] !== undefined);
-  if (!enviados.length) return;
-  await cliente.query(
-    `UPDATE docentes_perfil SET ${enviados.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id_docente = $1`,
-    [idDocente, ...enviados.map((c) => p[c])],
-  );
+// El nombre del perfil de un docente con cuenta sale de sus nombres y apellidos (en mayúsculas, como en el libro).
+const renombrarPerfil = async (cliente, idDocente, nombre) => {
+  try {
+    await cliente.query('UPDATE docentes_perfil SET nombre_completo = UPPER($2) WHERE id_docente = $1', [idDocente, nombre]);
+  } catch (err) {
+    if (err.code === '23505') throw ApiError.conflict(`Ya existe otro perfil docente con el nombre «${nombre}»`);
+    throw err;
+  }
 };
 
 // Campos de formación registrados (para el selector con buscador del formulario).
@@ -160,8 +153,8 @@ module.exports = {
   existeCohorte,
   perfilDe,
   perfilPorNombre,
-  crearPerfil,
-  actualizarPerfil,
+  perfilPorId,
+  renombrarPerfil,
   camposFormacion,
   remove,
 };

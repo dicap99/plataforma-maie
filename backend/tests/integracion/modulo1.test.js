@@ -169,26 +169,30 @@ describe('Usuarios, RBAC y perfil docente', () => {
     expect(ids).not.toContain('presupuesto');
   });
 
-  it('el docente consulta su perfil (RF-ADM-06) pero no lo modifica; Coordinación registra la afiliación', async () => {
+  it('el docente consulta su perfil (RF-ADM-06) pero no lo modifica; Coordinación lo edita en Datos del programa', async () => {
     expect((await docente.put('/admin/docentes/me/perfil', { linea_investigacion: 'Control' })).status).toBe(404);
     expect((await coord.get('/admin/docentes/me/perfil')).status).toBe(403);
 
     const { id_usuario: idUsuario } = (await coord.get('/usuarios')).body.data.find((u) => u.email === 'docente@udenar.edu.co');
     const base = { identificacion: '111', nombres: 'Docente', apellidos: 'Prueba', email: 'docente@udenar.edu.co', rol: 'docente' };
-    const externo = await coord.put(`/usuarios/${idUsuario}`, {
-      ...base, afiliacion: 'EXTERNO', departamento: 'Departamento de Electrónica', universidad: 'Universidad del Cauca',
-    });
-    expect(externo.body.data).toMatchObject({ afiliacion: 'EXTERNO', departamento: 'Departamento de Electrónica', universidad: 'Universidad del Cauca' });
-    expect((await docente.get('/admin/docentes/me/perfil')).body.data)
-      .toMatchObject({ afiliacion: 'EXTERNO', departamento: 'Departamento de Electrónica', universidad: 'Universidad del Cauca' });
+    // Usuarios solo maneja la cuenta: el perfil (afiliación, departamento…) ya no se envía desde ahí.
+    expect((await coord.put(`/usuarios/${idUsuario}`, { ...base, afiliacion: 'EXTERNO' })).status).toBe(400);
 
-    // Sin enviar el departamento se conserva; al pasar a UDENAR la universidad se borra; un texto vacío borra.
-    expect((await coord.put(`/usuarios/${idUsuario}`, { ...base, afiliacion: 'UDENAR' })).body.data)
-      .toMatchObject({ afiliacion: 'UDENAR', departamento: 'Departamento de Electrónica', universidad: null });
-    expect((await coord.put(`/usuarios/${idUsuario}`, { ...base, telefono: '3001234567' })).body.data).toMatchObject({ telefono: '3001234567' });
-    // El teléfono sin enviar se conserva.
-    expect((await coord.put(`/usuarios/${idUsuario}`, { ...base, departamento: '' })).body.data)
-      .toMatchObject({ afiliacion: 'UDENAR', departamento: null, telefono: '3001234567' });
+    const { id_docente: idDocente } = (await docente.get('/admin/docentes/me/perfil')).body.data;
+    const perfil = { nombre_completo: 'OTRO NOMBRE', afiliacion: 'EXTERNO', departamento: 'Departamento de Electrónica', universidad: 'Universidad del Cauca' };
+    expect((await coord.put(`/admin/docentes/${idDocente}`, perfil)).status).toBe(200);
+    // El nombre de un perfil con cuenta sale de la cuenta: el PUT de Datos del programa no lo cambia.
+    expect((await docente.get('/admin/docentes/me/perfil')).body.data).toMatchObject({
+      nombre_completo: 'DOCENTE PRUEBA', afiliacion: 'EXTERNO', departamento: 'Departamento de Electrónica', universidad: 'Universidad del Cauca',
+    });
+
+    // Cambiar los nombres en Usuarios renombra el perfil (en mayúsculas, como en el libro); el teléfono sin enviar se conserva.
+    expect((await coord.put(`/usuarios/${idUsuario}`, { ...base, nombres: 'Docenta', telefono: '3001234567' })).body.data)
+      .toMatchObject({ docente_vinculado: 'DOCENTA PRUEBA', telefono: '3001234567', afiliacion: 'EXTERNO' });
+    expect((await coord.put(`/usuarios/${idUsuario}`, base)).body.data)
+      .toMatchObject({ docente_vinculado: 'DOCENTE PRUEBA', telefono: '3001234567' });
+    // Las pruebas siguientes cuentan a este docente como UDENAR.
+    expect((await coord.put(`/admin/docentes/${idDocente}`, { nombre_completo: 'DOCENTE PRUEBA', afiliacion: 'UDENAR' })).status).toBe(200);
   });
 
   it('los cursos del docente alimentan «Cursos y docentes por semestre» (semestre real de la promoción)', async () => {
@@ -555,6 +559,17 @@ describe('Importación (RF-ADM-01/02) y estadísticas (RF-ADM-05)', () => {
       expect((await coord.delete(`/admin/productos/${idTesis}`)).status).toBe(200);
       idTesis = null;
       expect(await estado()).toBe('egresado');
+
+      // Los demás tipos también se registran con sus estudiantes (opcionales); no cuentan como graduados.
+      const articulo = await coord.post('/admin/productos', { id_cohorte: ii.id_cohorte, tipo: 'Prototipo', cita: 'Prototipo de prueba', id_estudiantes: [est.id_usuario] });
+      expect(articulo.status).toBe(201);
+      expect(articulo.body.data).toMatchObject({ tipo: 'Prototipo', estudiantes: 'Prueba Tesis' });
+      expect(await estado()).toBe('egresado');
+      expect((await coord.post('/admin/productos', { id_cohorte: ii.id_cohorte, tipo: 'Software', cita: 'Sin estudiantes', id_estudiantes: [] })).status).toBe(201);
+      expect((await coord.post('/admin/productos', { id_cohorte: ii.id_cohorte, tipo: 'Libro', cita: 'X', id_estudiantes: [] })).status).toBe(400);
+      for (const p of (await coord.get('/admin/productos')).body.data.filter((x) => x.id_cohorte === ii.id_cohorte)) {
+        await coord.delete(`/admin/productos/${p.id_producto}`);
+      }
     } finally {
       if (idTesis) await coord.delete(`/admin/productos/${idTesis}`);
       await coord.delete(`/usuarios/${est.id_usuario}`);

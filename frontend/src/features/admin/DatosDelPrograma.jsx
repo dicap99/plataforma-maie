@@ -43,6 +43,8 @@ const posicion = (orden, id) => (orden.includes(id) ? orden.indexOf(id) : Infini
 // Presupuesto y finanzas (decisión del usuario, 2026-12-07).
 const OCULTAS = new Set(['beneficios', 'produccion', 'productos', 'pasantias', 'pasantias-detalle', 'contrataciones', 'pregrado'])
 const TITULOS = { 'contratos-ops': 'Contrataciones OPS' }
+// Aclaración en un segundo renglón del botón (decisión del usuario, 2026-12-08: se paga por los docentes).
+const NOTAS = { transferencias: '(Docentes)' }
 const REDIRIGIDAS = { contrataciones: 'contratos-ops', pregrado: 'matriculas-financieras' }
 
 export default function DatosDelPrograma() {
@@ -73,12 +75,7 @@ export default function DatosDelPrograma() {
 
   return (
     <section className="flex flex-col gap-space-md">
-      <div className="flex flex-col justify-between gap-space-sm md:flex-row md:items-start">
-        <p className="m-0 max-w-3xl text-body-sm text-on-surface-variant">
-          Registro de las hojas del libro «Estadísticas MaIE». Lo que se registra en Usuarios, en Beneficios y en la
-          asignación por semestre (estudiantes, becas, docentes y materias) se refleja automáticamente en Información
-          académica; estas hojas guardan el resto y el histórico de las promociones anteriores.
-        </p>
+      <div className="flex flex-wrap justify-end gap-space-sm">
         <div className="flex shrink-0 flex-wrap gap-space-sm">
           <button type="button" className="btn btn-secundario" onClick={() => adminApi.descargarPlantilla(true)}>
             <Icono nombre="file_download" className="text-[18px]" /> Exportar a Excel
@@ -95,9 +92,10 @@ export default function DatosDelPrograma() {
             <span className="w-24 text-label-sm font-bold uppercase tracking-wider text-outline">{g.titulo}</span>
             {g.hojas.map((r) => (
               <button key={r.id} type="button" onClick={() => setActivo(r.id)} aria-pressed={r.id === hoja.id}
-                className={`rounded-full px-3 py-1 text-label-md transition-colors ${
+                className={`${NOTAS[r.id] ? 'rounded-2xl leading-tight' : 'rounded-full'} px-3 py-1 text-label-md transition-colors ${
                   r.id === hoja.id ? 'bg-secondary text-on-secondary' : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container'}`}>
                 {r.titulo}
+                {NOTAS[r.id] && <span className="block text-label-sm opacity-80">{NOTAS[r.id]}</span>}
               </button>
             ))}
           </div>

@@ -162,7 +162,7 @@ export default function HabilitacionEvaluacionPage() {
                   </tr>
                 ))}
                 {periodos.data?.length === 0 && (
-                  <tr><td colSpan={10} className="texto-suave">Aún no hay cursos ofertados (Gestión académica › Asignación por semestre).</td></tr>
+                  <tr><td colSpan={10} className="texto-suave">Aún no hay cursos ofertados (Gestión académica › Oferta académica).</td></tr>
                 )}
               </tbody>
             </table>

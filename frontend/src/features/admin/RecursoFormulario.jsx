@@ -50,7 +50,8 @@ export default function RecursoFormulario({ recurso, fila, cohortes, bloqueados 
       id: `campo-${campo.name}`,
       value: valores[campo.name] ?? '',
       required: campo.required,
-      disabled: (editando && recurso.llave.includes(campo.name)) || bloqueados.includes(campo.name),
+      // `deCuenta`: dato de la cuenta del usuario vinculado (p. ej. el nombre del docente); se edita en Usuarios.
+      disabled: (editando && recurso.llave.includes(campo.name)) || bloqueados.includes(campo.name) || (campo.deCuenta && Boolean(fila?.id_usuario)),
       onChange: (e) => cambiar(campo.name, e.target.value),
     }
     if (campo.type === 'cohorte') {
@@ -108,6 +109,9 @@ export default function RecursoFormulario({ recurso, fila, cohortes, bloqueados 
             </div>
           ))}
         </div>
+        {fila?.id_usuario && campos.some((c) => c.deCuenta) && (
+          <p className="texto-suave">El nombre sale de la cuenta del usuario vinculado; se cambia en Gestión académica → Usuarios.</p>
+        )}
         {bloqueados.length > 0 && (
           <p className="texto-suave">
             Los campos deshabilitados se calculan desde Gestión académica (o desde «Contratos OPS» y «Productos de

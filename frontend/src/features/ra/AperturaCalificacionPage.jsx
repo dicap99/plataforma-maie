@@ -68,7 +68,7 @@ export default function AperturaCalificacionPage() {
                   </tr>
                 ))}
                 {periodos.data?.length === 0 && (
-                  <tr><td colSpan={5} className="texto-suave">Aún no hay cursos ofertados (se ofertan en Gestión académica › Asignación por semestre).</td></tr>
+                  <tr><td colSpan={5} className="texto-suave">Aún no hay cursos ofertados (se ofertan en Gestión académica › Oferta académica).</td></tr>
                 )}
               </tbody>
             </table>

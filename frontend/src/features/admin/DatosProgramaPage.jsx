@@ -300,12 +300,7 @@ export default function DatosProgramaPage() {
           )}
 
           {recursoActivo && (
-            <div className="flex items-center space-x-2 text-slate-600 font-mono shrink-0">
-              <span className="inline-block w-2 h-2 rounded-full bg-violet-600"></span>
-              <span className="font-semibold text-slate-700">{recursoActivo.requisito}</span>
-              <span className="text-slate-400">·</span>
-              <span>Hoja «{recursoActivo.hoja}»</span>
-              <span className="text-slate-400">·</span>
+            <div className="flex items-center shrink-0">
               <span className="bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded font-sans font-bold">
                 {conteoFilas} registro(s)
               </span>

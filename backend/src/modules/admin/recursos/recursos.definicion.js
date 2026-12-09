@@ -107,7 +107,8 @@ const RECURSOS = [
     rolesLectura: ACADEMICO,
     rolesEscritura: SOLO_COORD,
     campos: [
-      { name: 'nombre_completo', label: 'Docente', type: 'texto', required: true },
+      // `deCuenta`: en un perfil con cuenta el nombre sale de Usuarios (nombres y apellidos) y aquí no se edita.
+      { name: 'nombre_completo', label: 'Docente', type: 'texto', required: true, deCuenta: true },
       { name: 'formacion_profesional', label: 'Formación profesional', type: 'texto', multilinea: true },
       { name: 'campo_formacion', label: 'Campo de formación', type: 'texto' },
       { name: 'afiliacion', label: 'Afiliación', type: 'enum', options: ['UDENAR', 'EXTERNO'], required: true },
@@ -196,7 +197,6 @@ const RECURSOS = [
     rolesEscritura: SOLO_COORD,
     campos: [
       { name: 'periodo', label: 'Periodo', type: 'periodo', required: true },
-      { name: 'promociones', label: 'Promociones', type: 'texto' },
       { name: 'n_docentes', label: 'N.° docentes', type: 'entero', required: true },
       { name: 'valor', label: 'Valor transferido', type: 'dinero', required: true },
     ],

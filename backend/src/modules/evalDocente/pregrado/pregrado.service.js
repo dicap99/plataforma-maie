@@ -70,7 +70,7 @@ const buscarOferta = async (cliente, { periodo, promocion, curso }) => {
     JOIN clases cl ON cl.id_clase = c.id_clase
     WHERE c.periodo = $1 AND UPPER(h.nombre) = UPPER($2) AND (UPPER(cl.codigo) = UPPER($3) OR LOWER(cl.nombre) = LOWER($3))`,
   [periodo, promocion, curso]);
-  if (!rows.length) return { error: `No hay oferta de «${curso}» para la promoción ${promocion} en ${periodo} (Gestión académica › Asignación por semestre)` };
+  if (!rows.length) return { error: `No hay oferta de «${curso}» para la promoción ${promocion} en ${periodo} (Gestión académica › Oferta académica)` };
   if (rows.length > 1) return { error: `«${curso}» tiene ${rows.length} grupos en ${periodo}; no se puede saber a cuál inscribir` };
   return { id_curso: rows[0].id_curso };
 };

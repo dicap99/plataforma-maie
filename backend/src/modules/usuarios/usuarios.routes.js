@@ -23,11 +23,9 @@ const reglas = () => [
   // La contraseña no se define aquí: la plataforma genera una temporal al crear la cuenta y al restablecerla.
   body('password').not().exists().withMessage('La contraseña la genera la plataforma (temporal); use «Restablecer contraseña»'),
   body('id_docente').optional({ values: 'null' }).isUUID().withMessage('Perfil docente inválido'),
-  body('afiliacion').optional({ values: 'null' }).isIn(['UDENAR', 'EXTERNO']).withMessage('Afiliación debe ser UDENAR o EXTERNO'),
-  body('departamento').optional({ values: 'null' }).isString().isLength({ max: 150 }).withMessage('Departamento de hasta 150 caracteres'),
-  body('universidad').optional({ values: 'null' }).isString().isLength({ max: 150 }).withMessage('Universidad de hasta 150 caracteres'),
-  body('campos_formacion').optional({ values: 'null' }).isArray({ max: 20 }).withMessage('campos_formacion debe ser una lista'),
-  body('campos_formacion.*').isString().trim().notEmpty().isLength({ max: 100 }).withMessage('Campo de formación inválido (máx. 100)'),
+  // El perfil docente (afiliación, formación…) se edita en Datos del programa → Docentes (2026-12-08).
+  body(['afiliacion', 'departamento', 'universidad', 'campos_formacion']).not().exists()
+    .withMessage('El perfil docente se edita en Datos del programa → Docentes'),
   body('id_cohorte').optional({ values: 'null' }).isInt({ min: 1 }).withMessage('Promoción inválida').toInt(),
   validate,
 ];

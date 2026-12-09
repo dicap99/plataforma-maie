@@ -124,7 +124,7 @@ CREATE TABLE presupuesto_ingresos_rubros (
 -- Transferencias de la Vicerrectoría Académica por periodo — hoja "Transferencias ViceAcad"
 CREATE TABLE transferencias_periodo (
     periodo periodo_academico PRIMARY KEY,
-    promociones VARCHAR(60), -- promociones cubiertas, p. ej. 'I, II, III, IV, V'
+    promociones VARCHAR(60), -- obsoleta (8-dic-2026): ya no se muestra ni se importa
     n_docentes INT NOT NULL DEFAULT 0 CHECK (n_docentes >= 0),
     valor NUMERIC(16,2) NOT NULL DEFAULT 0 CHECK (valor >= 0)
 );

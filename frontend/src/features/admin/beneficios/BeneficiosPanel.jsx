@@ -49,11 +49,6 @@ export default function BeneficiosPanel() {
           <input id="b-buscar" type="search" placeholder="Nombre o identificación" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
         </div>
       </div>
-      <p className="m-0 texto-suave">
-        Los estudiantes se asignan a su promoción en la pestaña Usuarios. Una sola beca por semestre; las asistencias de
-        investigación y las ayudantías de docencia se suman a ella.
-      </p>
-
       <ErrorApi error={estudiantes.error} onReintentar={estudiantes.recargar} />
       {estudiantes.cargando && !estudiantes.data ? <Cargando /> : estudiantes.data && (
         <div className="card tabla-scroll">

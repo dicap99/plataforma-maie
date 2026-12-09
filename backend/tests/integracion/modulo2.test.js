@@ -427,20 +427,22 @@ describe('Usuarios en Gestión académica y reflejo en Información académica',
     expect(sinPromocion.body.data).toMatchObject({ id_cohorte: null, beca: null });
   });
 
-  it('registra al docente con afiliación y campos de formación en su perfil', async () => {
-    const sinAfiliacion = await coord.post('/usuarios', { ...base, identificacion: 'DOC-R1', apellidos: 'Docente R', email: 'docr@prueba.co', rol: 'docente' });
-    expect(sinAfiliacion.status).toBe(400);
-    const res = await coord.post('/usuarios', {
-      ...base, identificacion: 'DOC-R1', apellidos: 'Docente R', email: 'docr@prueba.co', rol: 'docente',
-      afiliacion: 'EXTERNO', campos_formacion: ['Robótica', 'Visión Artificial', 'Robótica'],
-    });
+  it('registra al docente vinculado a un perfil del directorio (el perfil se edita en Datos del programa)', async () => {
+    const cuenta = { ...base, identificacion: 'DOC-R1', apellidos: 'Docente R', email: 'docr@prueba.co', rol: 'docente' };
+    // Sin perfil en el directorio no se crea la cuenta del docente.
+    expect((await coord.post('/usuarios', cuenta)).status).toBe(400);
+    expect((await coord.post('/usuarios', { ...cuenta, afiliacion: 'EXTERNO' })).status).toBe(400);
+
+    const perfil = (await coord.post('/admin/docentes', {
+      nombre_completo: 'R DOCENTE', afiliacion: 'EXTERNO', campo_formacion: 'Robótica, Visión Artificial',
+    })).body.data;
+    const res = await coord.post('/usuarios', { ...cuenta, id_docente: perfil.id_docente });
     expect(res.status).toBe(201);
-    expect(res.body.data).toMatchObject({ afiliacion: 'EXTERNO', campo_formacion: 'Robótica, Visión Artificial', docente_vinculado: 'Prueba Docente R' });
-    expect((await coord.get('/usuarios/campos-formacion')).body.data).toContain('Visión Artificial');
-    expect((await coord.post('/usuarios', { ...base, identificacion: 'DOC-R2', apellidos: 'X', email: 'x@prueba.co', rol: 'coordinador', afiliacion: 'UDENAR' })).status).toBe(400);
+    expect(res.body.data).toMatchObject({ afiliacion: 'EXTERNO', campo_formacion: 'Robótica, Visión Artificial', docente_vinculado: 'PRUEBA DOCENTE R' });
+    expect((await coord.post('/usuarios', { ...base, identificacion: 'DOC-R2', apellidos: 'X', email: 'x@prueba.co', rol: 'coordinador', id_docente: perfil.id_docente })).status).toBe(400);
 
     const docentes = (await coord.get('/admin/docentes')).body.data;
-    expect(docentes.find((d) => d.nombre_completo === 'Prueba Docente R')).toMatchObject({ afiliacion: 'EXTERNO' });
+    expect(docentes.find((d) => d.id_docente === perfil.id_docente)).toMatchObject({ nombre_completo: 'PRUEBA DOCENTE R', afiliacion: 'EXTERNO' });
   });
 });
 

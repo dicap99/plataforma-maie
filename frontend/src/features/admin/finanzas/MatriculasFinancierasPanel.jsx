@@ -177,10 +177,6 @@ export default function MatriculasFinancierasPanel({ cohortes = [] }) {
         </button>
       </div>
 
-      <p className="m-0 text-body-sm text-on-surface-variant">
-        Control de pagos por semestre para estudiantes de posgrado y pregrado. Los montos marcados como pagados se suman a los
-        ingresos del programa y actualizan el aporte de pregrado en Presupuesto y finanzas.
-      </p>
 
       {resumen && (
         <div className="grid grid-cols-1 gap-space-sm sm:grid-cols-2 lg:grid-cols-4">
