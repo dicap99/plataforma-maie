@@ -107,22 +107,41 @@ const recaudoMatriculas = async () =>
 // Promociones: inscritos, matriculados, egresados y graduados desde los estudiantes registrados.
 // Los aprobados por semestre siguen saliendo de la hoja.
 // Sin egresados registrados la promoción queda en curso (null); si ya terminó, las alertas lo señalan.
-// `registro_parcial`: hay menos matriculados registrados en Gestión que en la hoja; las cifras salen de
-//   Gestión (registro incompleto) y se avisa en la tabla y en las alertas del Panel general.
+// Registro incompleto (decisión del usuario, 2026-12-09): si una columna calculada da menos que la hoja (p. ej. no
+// se registraron los retirados, o faltan las tesis de los graduados), se conserva la cifra de la hoja y la
+// columna queda en `incompletas` ({ columna, registrados, en_hoja }) para avisarlo en el Panel general.
+// `registro_parcial`: hay menos matriculados registrados que en la hoja (aviso en la tabla de promociones).
+const completarConHoja = (fila, calculadas) => {
+  const incompletas = [];
+  const valores = Object.fromEntries(Object.entries(calculadas).map(([columna, registrados]) => {
+    const enHoja = fila[columna];
+    if (typeof enHoja === 'number' && (registrados ?? 0) < enHoja) {
+      incompletas.push({ columna, registrados: registrados ?? 0, en_hoja: enHoja });
+      return [columna, enHoja];
+    }
+    return [columna, registrados];
+  }));
+  return { valores, incompletas };
+};
+
 const combinarCohortes = (hoja, estudiantes) => {
   const est = new Map(estudiantes.map((e) => [e.id_cohorte, e]));
   return hoja.map((c) => {
     const e = est.get(c.id_cohorte);
     if (!e) return { ...c, origen: 'registro' };
-    const parcial = typeof c.matriculados === 'number' && e.matriculados < c.matriculados;
-    return {
-      ...c,
+    const { valores, incompletas } = completarConHoja(c, {
       inscritos: e.inscritos,
       matriculados: e.matriculados,
       egresados: e.egresados > 0 ? e.egresados : null, // sin egresados aún: promoción en curso
       graduados: e.graduados,
+    });
+    const parcial = incompletas.find((x) => x.columna === 'matriculados');
+    return {
+      ...c,
+      ...valores,
       origen: 'gestion',
-      ...(parcial ? { registro_parcial: { registrados: e.matriculados, en_hoja: c.matriculados } } : {}),
+      ...(incompletas.length ? { incompletas } : {}),
+      ...(parcial ? { registro_parcial: { registrados: parcial.registrados, en_hoja: parcial.en_hoja } } : {}),
     };
   });
 };
@@ -137,7 +156,8 @@ const combinarBeneficios = (hoja, estudiantes, cohortes) => {
   const filas = hoja.map((b) => {
     const e = est.get(b.id_cohorte);
     if (!e) return { ...b, origen: 'registro' };
-    return { ...b, ...desde(e), origen: 'gestion', reflejados: calculadas(e) };
+    const { valores, incompletas } = completarConHoja(b, desde(e));
+    return { ...b, ...valores, origen: 'gestion', reflejados: calculadas(e), ...(incompletas.length ? { incompletas } : {}) };
   });
   // Promociones con estudiantes registrados pero sin fila en la hoja (`sin_registro`: al editarla se crea).
   for (const e of estudiantes) {

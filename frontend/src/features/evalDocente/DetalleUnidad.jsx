@@ -23,7 +23,7 @@ function Fuente({ tipo, r }) {
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h4 className="m-0 font-display text-body-lg text-primary">{ETIQUETA_FORMULARIO[tipo]}</h4>
         <span className="text-body-sm text-on-surface-variant">
-          {tipo === 'EE' ? `${r.respuestas} respuesta(s)${r.excluidas ? ` · ${r.excluidas} extrema(s) excluida(s)` : ''} · ` : ''}
+          {tipo === 'EE' ? `${r.respuestas} respuesta(s) · ` : ''}
           IDST-D: <strong>{proporcion(r.idst_d.valor)}</strong> ({r.idst_d.satisfactorias}/{r.idst_d.total} variables con GF o F)
         </span>
       </div>

@@ -1,4 +1,5 @@
 const asyncHandler = require('../../../utils/asyncHandler');
+const { generar: generarInformePantalla } = require('../../../utils/informePantallaPdf');
 const requestContext = require('../../../utils/requestContext');
 const { success } = require('../../../utils/apiResponse');
 const service = require('./reportes.service');
@@ -39,4 +40,21 @@ const informePdf = asyncHandler(async (req, res) => {
     .send(Buffer.from(buffer));
 });
 
-module.exports = { consolidado, analisis, exportar, informePdf };
+// POST /api/v1/ra/reportes/informe.pdf — informe con las gráficas que el usuario tiene en pantalla
+const informePantalla = asyncHandler(async (req, res) => {
+  const { titulo, ...contenido } = req.body;
+  const { nombreArchivo, tipo, buffer } = await generarInformePantalla(
+    { ...contenido, titulo: `Resultados de aprendizaje · ${titulo}`, subtitulo: 'Maestría en Ingeniería Electrónica · Universidad de Nariño' },
+    'Informe_RA_MaIE',
+  );
+  res
+    .status(200)
+    .set({
+      'Content-Type': tipo,
+      'Content-Disposition': `attachment; filename="${nombreArchivo}"`,
+      'Access-Control-Expose-Headers': 'Content-Disposition',
+    })
+    .send(Buffer.from(buffer));
+});
+
+module.exports = { consolidado, analisis, exportar, informePdf, informePantalla };

@@ -6,6 +6,7 @@
 const db = require('../../../config/db');
 const { TIPOS_BENEFICIO, becaPrincipal, semestresConVariasBecas } = require('../../../utils/beneficios');
 const { normalizar } = require('./excel.util');
+const referencia = require('./estudiantesReferencia');
 
 // Misma forma que un recurso de recursos.definicion.js para reutilizar la plantilla y su lector.
 const BENEFICIOS_ESTUDIANTE = {
@@ -15,8 +16,8 @@ const BENEFICIOS_ESTUDIANTE = {
   requisito: 'RF-ADM-01',
   campos: [
     { name: 'id_cohorte', label: 'Promoción', type: 'cohorte', required: true },
-    { name: 'identificacion', label: 'Identificación del estudiante', type: 'texto', required: true },
-    { name: 'estudiante', label: 'Estudiante', type: 'texto' },
+    // Nombre de un estudiante registrado en la promoción (lista desplegable; decisión del usuario, 2026-12-09).
+    { name: 'estudiante', label: 'Estudiante', type: 'estudiante', required: true },
     { name: 'semestre', label: 'Semestre de la promoción', type: 'semestre', required: true },
     { name: 'tipo', label: 'Beneficio', type: 'enum', options: TIPOS_BENEFICIO.map((t) => t.etiqueta), required: true },
     { name: 'detalle', label: 'Detalle (proyecto o cursos)', type: 'texto' },
@@ -29,31 +30,30 @@ const texto = (v) => (v === null || v === undefined ? '' : String(v).trim());
 // Filas actuales (exportación a Excel).
 const listar = async () =>
   (await db.query(`
-    SELECT h.nombre AS cohorte, u.identificacion, u.apellidos || ' ' || u.nombres AS estudiante, b.semestre, b.tipo, b.detalle
+    SELECT h.nombre AS cohorte, u.apellidos, u.nombres, b.semestre, b.tipo, b.detalle
     FROM estudiante_beneficios b
     JOIN cohortes h ON h.id_cohorte = b.id_cohorte
     JOIN usuarios u ON u.id_usuario = b.id_estudiante
     ORDER BY h.periodo_inicio, h.nombre, u.apellidos, u.nombres, b.semestre`)).rows
-    .map((f) => ({ ...f, tipo: TIPOS_BENEFICIO.find((t) => t.valor === f.tipo)?.etiqueta ?? f.tipo }));
+    .map(({ apellidos, nombres, ...f }) => ({
+      ...f, estudiante: referencia.nombreEstudiante({ apellidos, nombres }),
+      tipo: TIPOS_BENEFICIO.find((t) => t.valor === f.tipo)?.etiqueta ?? f.tipo,
+    }));
 
 // Guarda las filas dentro de la transacción de la importación (después de las demás hojas).
 const guardar = async (cliente, filas, errores) => {
   const cuenta = { hoja: BENEFICIOS_ESTUDIANTE.hoja, filas: filas.length, insertados: 0, actualizados: 0 };
-  const { rows: matriculas } = await cliente.query(`
-    SELECT he.id_cohorte, he.id_estudiante, h.nombre AS cohorte, u.identificacion
-    FROM cohorte_estudiantes he JOIN cohortes h ON h.id_cohorte = he.id_cohorte
-    JOIN usuarios u ON u.id_usuario = he.id_estudiante`);
-  const matricula = new Map(matriculas.map((m) => [`${normalizar(m.cohorte)}|${normalizar(m.identificacion)}`, m]));
+  const estudiante = await referencia.buscador(cliente);
 
   // Beneficios leídos por estudiante (y la primera fila de cada uno, para ubicar errores).
   const porEstudiante = new Map();
   for (const { fila, hoja, promocion, valores } of filas) {
     const error = (mensaje) => errores.push({ hoja, fila, mensaje });
-    const m = matricula.get(`${normalizar(promocion)}|${normalizar(valores.identificacion)}`);
+    const m = estudiante(promocion, valores.estudiante);
     const semestre = Number(valores.semestre);
     const tipo = tipoPor.get(normalizar(valores.tipo));
     if (!m) {
-      error(`El estudiante "${texto(valores.identificacion)}" no está registrado en la promoción "${texto(promocion)}" (Gestión académica › Usuarios)`);
+      error(`El estudiante "${texto(valores.estudiante)}" no está registrado en la promoción "${texto(promocion)}" (Gestión académica › Usuarios)`);
       continue;
     }
     if (!Number.isInteger(semestre) || semestre < 1 || semestre > 4) {
@@ -72,7 +72,7 @@ const guardar = async (cliente, filas, errores) => {
   for (const e of porEstudiante.values()) {
     const repetidas = semestresConVariasBecas(e.beneficios);
     if (repetidas.length) {
-      errores.push({ hoja: e.hoja, fila: e.fila, mensaje: `${e.identificacion}: solo puede haber una beca por semestre (semestre ${repetidas.join(', ')})` });
+      errores.push({ hoja: e.hoja, fila: e.fila, mensaje: `${e.nombre}: solo puede haber una beca por semestre (semestre ${repetidas.join(', ')})` });
       continue;
     }
     const unicos = [...new Map(e.beneficios.map((b) => [`${b.semestre}|${b.tipo}`, b])).values()];
@@ -97,7 +97,7 @@ const guardar = async (cliente, filas, errores) => {
       else cuenta.insertados += unicos.length;
     } catch (err) {
       await cliente.query('ROLLBACK TO SAVEPOINT beneficios');
-      errores.push({ hoja: e.hoja, fila: e.fila, mensaje: `${e.identificacion}: ${err.detail || err.message}` });
+      errores.push({ hoja: e.hoja, fila: e.fila, mensaje: `${e.nombre}: ${err.detail || err.message}` });
     }
   }
   return cuenta;

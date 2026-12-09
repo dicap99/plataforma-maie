@@ -44,6 +44,7 @@ const guardar = async (id, body, passwordHash = null) => {
   const esEstudiante = body.rol === ROLES.ESTUDIANTE;
   if (body.id_docente && !esDocente) throw ApiError.badRequest('El perfil docente es solo para el rol docente');
   if (body.id_cohorte && !esEstudiante) throw ApiError.badRequest('La promoción es solo para el rol estudiante');
+  if (body.estado_promocion && !body.id_cohorte) throw ApiError.badRequest('El estado en la promoción requiere la promoción del estudiante');
   if (body.id_cohorte && !(await repository.existeCohorte(body.id_cohorte))) throw ApiError.badRequest('La promoción indicada no existe');
 
   return db.withTransaction(async (cliente) => {
@@ -61,6 +62,7 @@ const guardar = async (id, body, passwordHash = null) => {
     }
     if (esEstudiante && body.id_cohorte) {
       await repository.asignarPromocion(cliente, idUsuario, body.id_cohorte);
+      if (body.estado_promocion) await repository.cambiarEstadoPromocion(cliente, idUsuario, body.id_cohorte, body.estado_promocion);
     } else if (esEstudiante && body.id_cohorte === null) await repository.quitarPromocion(cliente, idUsuario);
     else if (!esEstudiante && id) await repository.quitarPromocion(cliente, idUsuario);
     return idUsuario;

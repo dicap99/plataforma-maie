@@ -18,7 +18,7 @@ describe('Informes del Módulo 3 (Acuerdo 058, sin método Excel de referencia)'
     { tipo_formulario: 'EC', id_docente: 'doc-1', id_cohorte: 1, poblacion: 'posgrado', comentario: null, items: { 4: 'MA' } },
   ];
   const c = consolidar({ preguntas, unidades, respuestas, poblacion: 'todas' });
-  const config = { periodo: '2026-B', excluir_extremas: false };
+  const config = { periodo: '2026-B' };
   const historico = [{ periodo: '2026-B', docentes: c.programa.docentes, idsc: c.programa.idsc, caracteristicas: c.programa.caracteristicas }];
 
   it('excel: hojas con solo indicadores del Acuerdo (sin método Excel, IDST-P ni meta)', async () => {
@@ -59,7 +59,7 @@ describe('Seguimiento de faltantes en periodos.service', () => {
     jest.spyOn(repo, 'periodo').mockResolvedValue({
       periodo: '2026-B', habilitada: true, incluye_pregrado: true,
       fecha_apertura: '2026-11-01', fecha_cierre: '2026-11-30',
-      excluir_extremas: false, publicado: false, actualizado_en: '2026-11-01',
+      publicado: false, actualizado_en: '2026-11-01',
     });
     jest.spyOn(repo, 'ofertas').mockResolvedValue([
       {

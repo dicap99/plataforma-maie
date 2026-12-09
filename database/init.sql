@@ -63,7 +63,6 @@ CREATE TABLE cohortes (
 CREATE TABLE cohorte_punto_equilibrio (
     id_cohorte INT PRIMARY KEY REFERENCES cohortes(id_cohorte) ON DELETE CASCADE,
     estudiantes_equilibrio INT NOT NULL CHECK (estudiantes_equilibrio >= 0),
-    valor_matricula_smmlv NUMERIC(6,2) NOT NULL CHECK (valor_matricula_smmlv >= 0),
     ingresos_proyectados NUMERIC(16,2) NOT NULL CHECK (ingresos_proyectados >= 0)
 );
 
@@ -475,9 +474,6 @@ CREATE TABLE evaluacion_periodos (
     incluye_pregrado BOOLEAN NOT NULL DEFAULT FALSE,   -- también evalúan los estudiantes de pregrado
     fecha_apertura DATE,
     fecha_cierre DATE,
-    -- Parágrafo 2 del Art. 12: excluir respuestas extremas (todo MA o todo MI) si la unidad tiene más de
-    -- 10 respuestas. Opción de Coordinación, no automática.
-    excluir_extremas BOOLEAN NOT NULL DEFAULT FALSE,
     publicado BOOLEAN NOT NULL DEFAULT FALSE,           -- RF-EVAL-05: el docente ve sus resultados
     publicado_en TIMESTAMP,
     actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -507,7 +503,6 @@ CREATE TABLE evaluacion_preguntas (
 CREATE TABLE curso_estudiantes_pregrado (
     id_curso INT REFERENCES cursos(id_curso) ON DELETE CASCADE,
     id_estudiante UUID REFERENCES usuarios(id_usuario) ON DELETE CASCADE,
-    programa VARCHAR(150),                -- programa de pregrado de origen
     estado VARCHAR(20) NOT NULL DEFAULT 'inscrito' CHECK (estado IN ('inscrito', 'retirado')),
     PRIMARY KEY (id_curso, id_estudiante)
 );

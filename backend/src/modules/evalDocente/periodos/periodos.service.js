@@ -63,7 +63,7 @@ const resumen = async (periodo, config) => {
 };
 
 const SIN_CONFIGURAR = {
-  habilitada: false, incluye_pregrado: false, fecha_apertura: null, fecha_cierre: null, excluir_extremas: false,
+  habilitada: false, incluye_pregrado: false, fecha_apertura: null, fecha_cierre: null,
   publicado: false, publicado_en: null, actualizado_en: null,
 };
 

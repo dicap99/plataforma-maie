@@ -18,14 +18,13 @@ const unidadesDe = (ofertas, extra) => {
 };
 
 const consolidadoPeriodo = async (config, poblacion = 'todas') => {
-  const [ofertas, extra, preguntas, respuestas, estudiantesPromocion] = await Promise.all([
+  const [ofertas, extra, preguntas, respuestas] = await Promise.all([
     repository.ofertas(config.periodo),
     repository.unidadesConRespuestas({ periodo: config.periodo }),
     repository.preguntasDelPeriodo(config.periodo),
     repository.respuestas({ periodo: config.periodo }),
-    repository.estudiantesPorPromocion(),
   ]);
-  return consolidar({ preguntas, unidades: unidadesDe(ofertas, extra), respuestas, config, poblacion, estudiantesPromocion });
+  return consolidar({ preguntas, unidades: unidadesDe(ofertas, extra), respuestas, poblacion });
 };
 
 const periodoOError = async (periodo) => {
@@ -59,7 +58,6 @@ const resultadosDocente = async (idDocente, { soloPublicados }) => {
     if (propias.length) {
       periodos.push({
         periodo: config.periodo, publicado: config.publicado, publicado_en: config.publicado_en,
-        excluir_extremas: config.excluir_extremas,
         unidades: propias.map(({ id_usuario_docente, ...u }) => u),
       });
     }

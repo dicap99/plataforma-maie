@@ -53,7 +53,7 @@ function Importar({ periodo, onImportado }) {
       </div>
       <p className="m-0 text-body-sm text-on-surface-variant">
         Una fila por estudiante y curso: semestre académico, promoción, materia (código o nombre), identificación, nombres,
-        apellidos, correo y programa de pregrado. La hoja «Ofertas (referencia)» de la plantilla trae las ofertas registradas.
+        apellidos y correo. La hoja «Ofertas (referencia)» de la plantilla trae las ofertas registradas.
       </p>
       <div {...getRootProps()} className={`cursor-pointer rounded-xl border-2 border-dashed p-space-md text-center ${isDragActive ? 'border-secondary bg-secondary-fixed/30' : 'border-outline-variant'}`}>
         <input {...getInputProps()} />
@@ -158,14 +158,13 @@ export default function PregradoEvaluacionPage({ embebido = false }) {
             <h3 className="m-0 text-body-md font-semibold text-primary">{titulo} <span className="font-normal text-on-surface-variant">· {filas.length}</span></h3>
             <div className="tabla-scroll">
               <table className="text-body-sm">
-                <thead><tr><th>Identificación</th><th>Estudiante</th><th>Correo</th><th>Programa</th><th>Estado</th><th><span className="sr-only">Acciones</span></th></tr></thead>
+                <thead><tr><th>Identificación</th><th>Estudiante</th><th>Correo</th><th>Estado</th><th><span className="sr-only">Acciones</span></th></tr></thead>
                 <tbody>
                   {filas.map((f) => (
                     <tr key={`${f.id_curso}|${f.id_estudiante}`}>
                       <td>{f.identificacion}</td>
                       <td>{f.apellidos} {f.nombres}</td>
                       <td>{f.email}</td>
-                      <td>{f.programa ?? '—'}</td>
                       <td>{f.estado === 'retirado' ? 'Retirado' : 'Inscrito'}{f.activo ? '' : ' · cuenta inactiva'}</td>
                       <td className="acciones whitespace-nowrap">
                         <button type="button" className="btn btn-secundario"

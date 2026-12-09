@@ -79,7 +79,7 @@ const promociones = (cohortes) => {
 
 const puntoEquilibrio = (filas) => ({
   filas,
-  ...resumenColumnas(filas, ['estudiantes_equilibrio', 'valor_matricula_smmlv', 'ingresos_proyectados']),
+  ...resumenColumnas(filas, ['estudiantes_equilibrio', 'ingresos_proyectados']),
 });
 
 const cursosDocentes = (filas) => {

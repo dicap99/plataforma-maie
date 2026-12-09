@@ -86,7 +86,7 @@ const LECTORES = {
         promocion,
         valores: {
           estudiantes_equilibrio: celda(n, 5),
-          valor_matricula_smmlv: celda(n, 6),
+          // Columna 6 (valor matrícula en SMMLV): no se usa en la plataforma (2026-12-09).
           ingresos_proyectados: celda(n, 7),
         },
       })),

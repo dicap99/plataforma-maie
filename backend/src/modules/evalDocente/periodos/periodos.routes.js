@@ -20,7 +20,7 @@ router.get('/:periodo', periodo, validate, controller.obtener);
 router.put(
   '/:periodo',
   periodo,
-  ...['habilitada', 'incluye_pregrado', 'excluir_extremas'].map(booleano),
+  ...['habilitada', 'incluye_pregrado'].map(booleano),
   fecha('fecha_apertura'),
   fecha('fecha_cierre'),
   validate,

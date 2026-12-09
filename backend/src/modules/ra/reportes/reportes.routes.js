@@ -5,6 +5,7 @@ const authorize = require('../../../middlewares/authorize');
 const validate = require('../../../middlewares/validate');
 const { ROLES } = require('../../../utils/roles');
 const controller = require('./reportes.controller');
+const informePantalla = require('../../../utils/informePantallaPdf');
 const { AGRUPACIONES } = require('./reportes.service');
 
 const { COORDINADOR } = ROLES;
@@ -27,5 +28,7 @@ router.get('/', ...filtros, controller.consolidado);
 router.get('/analisis', ...filtros, controller.analisis);
 router.get('/exportar', ...filtros, controller.exportar);
 router.get('/informe.pdf', ...filtros, controller.informePdf);
+// Informe con lo que se ve en pantalla (gráficas visibles, filtros y vista elegidos), 2026-12-09.
+router.post('/informe.pdf', authenticate, authorize(COORDINADOR), ...informePantalla.reglas, validate, controller.informePantalla);
 
 module.exports = router;

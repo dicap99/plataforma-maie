@@ -5,7 +5,7 @@ import useApi from '../../hooks/useApi'
 import { Cargando, ErrorApi } from '../../components/common/Estado.jsx'
 import Icono from '../../components/common/Icono.jsx'
 import RecursoTabla from './RecursoTabla.jsx'
-import CsvUploaderModal from './CsvUploaderModal.jsx'
+import ImportarArchivoModal from './ImportarArchivoModal.jsx'
 import BeneficiosPanel from './beneficios/BeneficiosPanel.jsx'
 import InvestigacionMovilidadPanel from './InvestigacionMovilidadPanel.jsx'
 import ContratacionesOpsPanel from './ContratacionesOpsPanel.jsx'
@@ -81,7 +81,7 @@ export default function DatosDelPrograma() {
             <Icono nombre="file_download" className="text-[18px]" /> Exportar a Excel
           </button>
           <button type="button" className="btn btn-primario" onClick={() => setImportando(true)}>
-            <Icono nombre="upload_file" className="text-[18px]" /> Importar Excel/CSV
+            <Icono nombre="upload_file" className="text-[18px]" /> Importar archivo
           </button>
         </div>
       </div>
@@ -120,8 +120,7 @@ export default function DatosDelPrograma() {
       )}
 
       {importando && (
-        <CsvUploaderModal
-          recursos={lista.filter((r) => r.id !== 'parametros')}
+        <ImportarArchivoModal
           onClose={() => setImportando(false)}
           onImportado={() => {
             cohortes.recargar()

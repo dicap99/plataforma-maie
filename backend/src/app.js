@@ -13,6 +13,8 @@ const app = express();
 
 app.use(helmet());
 app.use(cors({ origin: env.corsOrigin }));
+// El informe PDF «de pantalla» trae las gráficas como imágenes PNG: admite un cuerpo más grande solo en esa ruta.
+app.use('/api/v1/ra/reportes/informe.pdf', express.json({ limit: '25mb' }));
 app.use(express.json());
 if (env.nodeEnv !== 'test') app.use(morgan('dev'));
 

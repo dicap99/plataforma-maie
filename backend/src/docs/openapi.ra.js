@@ -389,6 +389,46 @@ module.exports = ({ exito, errores, cuerpo, roles, ref, PERIODO }) => {
           ...errores(400, 401, 403),
         },
       },
+      post: {
+        tags: [TAG_RA], summary: 'Informe PDF con lo que se ve en pantalla',
+        description: 'El navegador envía el contenido visible de Consolidado o Análisis del programa: filtros y vista elegidos, '
+          + 'indicadores y, en orden, cada gráfica (PNG en base64, con su leyenda de series visibles y su tabla de datos) o sección '
+          + `con tablas. El servidor valida y compone el PDF (límite del cuerpo: 25 MB). ${roles(['coordinador'])}`,
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object', required: ['titulo', 'bloques'],
+                properties: {
+                  titulo: { type: 'string', example: 'Análisis del programa' },
+                  vista: { type: 'string', nullable: true, example: 'Resumen' },
+                  filtros: { type: 'array', items: { type: 'object', properties: { etiqueta: { type: 'string' }, valor: { type: 'string' } } } },
+                  kpis: { type: 'array', items: { type: 'object', properties: { etiqueta: { type: 'string' }, valor: { type: 'string' } } } },
+                  bloques: {
+                    type: 'array',
+                    items: {
+                      type: 'object', required: ['tipo'],
+                      properties: {
+                        tipo: { type: 'string', enum: ['grafica', 'seccion'] }, titulo: { type: 'string' }, subtitulo: { type: 'string', nullable: true },
+                        imagen: { type: 'string', nullable: true, description: 'data:image/png;base64,…' },
+                        ancho: { type: 'number' }, alto: { type: 'number' }, mensaje: { type: 'string', nullable: true },
+                        leyenda: { type: 'array', items: { type: 'object', properties: { nombre: { type: 'string' }, color: { type: 'string' } } } },
+                        tabla: { type: 'object', properties: { columnas: { type: 'array', items: { type: 'string' } }, filas: { type: 'array', items: { type: 'array', items: { type: 'string' } } } } },
+                        tablas: { type: 'array', items: { type: 'object' } },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: { description: 'Informe PDF', content: { 'application/pdf': { schema: { type: 'string', format: 'binary' } } } },
+          ...errores(400, 401, 403),
+        },
+      },
     },
   };
 

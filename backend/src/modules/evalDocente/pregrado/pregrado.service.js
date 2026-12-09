@@ -21,7 +21,6 @@ const COLUMNAS = [
   { clave: 'nombres', titulo: 'Nombres', ejemplo: 'Nombre', ancho: 20 },
   { clave: 'apellidos', titulo: 'Apellidos', ejemplo: 'Apellido Apellido', ancho: 22 },
   { clave: 'email', titulo: 'Correo', ejemplo: 'estudiante@udenar.edu.co', ancho: 30 },
-  { clave: 'programa', titulo: 'Programa de pregrado', ejemplo: 'Ingeniería Electrónica', ancho: 26 },
 ];
 const ENCABEZADO = { font: { bold: true, color: { argb: 'FFFFFFFF' } }, fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF040039' } } };
 const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -50,7 +49,7 @@ const leer = async (buffer) => {
   const encabezados = [];
   hoja.getRow(1).eachCell((c, i) => { encabezados[i] = normalizar(valorCelda(c)); });
   const indice = Object.fromEntries(COLUMNAS.map((c) => [c.clave, encabezados.indexOf(normalizar(c.titulo))]));
-  const faltan = COLUMNAS.filter((c) => c.clave !== 'programa' && indice[c.clave] < 1).map((c) => c.titulo);
+  const faltan = COLUMNAS.filter((c) => indice[c.clave] < 1).map((c) => c.titulo);
   if (faltan.length) throw ApiError.badRequest(`Faltan columnas en la hoja «${hoja.name}»: ${faltan.join(', ')}`);
   const filas = [];
   hoja.eachRow((fila, n) => {
@@ -116,9 +115,9 @@ const procesar = async (filas, simular) => {
       const { rows: [posgrado] } = await cliente.query('SELECT 1 FROM curso_estudiantes WHERE id_curso = $1 AND id_estudiante = $2', [oferta.id_curso, idEstudiante]);
       if (posgrado) { err(`${email} ya está inscrito como estudiante de posgrado en ese curso`); continue; }
       const { rows: [r] } = await cliente.query(
-        `INSERT INTO curso_estudiantes_pregrado (id_curso, id_estudiante, programa) VALUES ($1, $2, $3)
-         ON CONFLICT (id_curso, id_estudiante) DO UPDATE SET programa = COALESCE(EXCLUDED.programa, curso_estudiantes_pregrado.programa), estado = 'inscrito'
-         RETURNING (xmax = 0) AS insertado`, [oferta.id_curso, idEstudiante, f.programa || null],
+        `INSERT INTO curso_estudiantes_pregrado (id_curso, id_estudiante) VALUES ($1, $2)
+         ON CONFLICT (id_curso, id_estudiante) DO UPDATE SET estado = 'inscrito'
+         RETURNING (xmax = 0) AS insertado`, [oferta.id_curso, idEstudiante],
       );
       if (r.insertado) cuenta.inscripciones_nuevas += 1;
       else cuenta.actualizadas += 1;
@@ -144,7 +143,7 @@ module.exports = {
   // GET /eval-docente/pregrado?periodo
   async listar({ query }) {
     const { rows } = await db.query(`
-      SELECT cp.id_curso, cp.id_estudiante, cp.programa, cp.estado, c.periodo, h.nombre AS cohorte, cl.codigo AS clase_codigo,
+      SELECT cp.id_curso, cp.id_estudiante, cp.estado, c.periodo, h.nombre AS cohorte, cl.codigo AS clase_codigo,
              cl.nombre AS clase, u.identificacion, u.nombres, u.apellidos, u.email, u.activo
       FROM curso_estudiantes_pregrado cp
       JOIN cursos c ON c.id_curso = cp.id_curso
@@ -165,25 +164,17 @@ module.exports = {
     h.getRow(1).eachCell((c) => Object.assign(c, ENCABEZADO));
     h.views = [{ state: 'frozen', ySplit: 1 }];
     const ofertas = (await db.query(`
-      SELECT c.periodo, h.nombre AS promocion, cl.codigo, cl.nombre, c.grupo
+      SELECT c.periodo, h.nombre AS promocion, cl.codigo, cl.nombre
       FROM cursos c JOIN cohortes h ON h.id_cohorte = c.id_cohorte JOIN clases cl ON cl.id_clase = c.id_clase
       WHERE ($1::varchar IS NULL OR c.periodo = $1)
       ORDER BY c.periodo DESC, h.periodo_inicio, cl.nombre`, [query.periodo ?? null])).rows;
     const ref = libro.addWorksheet('Ofertas (referencia)');
     ref.columns = [
       { header: 'Semestre académico', key: 'periodo', width: 18 }, { header: 'Promoción', key: 'promocion', width: 12 },
-      { header: 'Código de la clase', key: 'codigo', width: 18 }, { header: 'Clase', key: 'nombre', width: 40 }, { header: 'Grupo', key: 'grupo', width: 8 },
+      { header: 'Código de la clase', key: 'codigo', width: 18 }, { header: 'Clase', key: 'nombre', width: 40 },
     ];
     ref.getRow(1).eachCell((c) => Object.assign(c, ENCABEZADO));
     ofertas.forEach((o) => ref.addRow(o));
-    const ayuda = libro.addWorksheet('Instrucciones');
-    [
-      'Una fila por estudiante de pregrado y curso de la maestría que toma en el semestre.',
-      'El curso se identifica por el código o el nombre de la clase (hoja «Ofertas (referencia)»).',
-      'Si el correo no existe se crea una cuenta de estudiante con contraseña temporal; las credenciales se muestran una vez al confirmar.',
-      'La importación es todo o nada: primero se valida y, si no hay errores, se confirma.',
-    ].forEach((t) => ayuda.addRow([t]));
-    ayuda.getColumn(1).width = 120;
     return {
       nombreArchivo: `Plantilla_Pregrado_MaIE${query.periodo ? `_${query.periodo}` : ''}.xlsx`,
       tipo: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -212,12 +203,12 @@ module.exports = {
     );
     if (posgrado) throw ApiError.conflict('El estudiante ya está matriculado como posgrado en este curso');
     const { rows: [r] } = await db.query(
-      `INSERT INTO curso_estudiantes_pregrado (id_curso, id_estudiante, programa)
-       VALUES ($1, $2, $3)
+      `INSERT INTO curso_estudiantes_pregrado (id_curso, id_estudiante)
+       VALUES ($1, $2)
        ON CONFLICT (id_curso, id_estudiante)
-       DO UPDATE SET programa = COALESCE(EXCLUDED.programa, curso_estudiantes_pregrado.programa), estado = 'inscrito'
-       RETURNING id_curso, id_estudiante, programa, estado`,
-      [body.id_curso, body.id_estudiante, body.programa?.trim() || null],
+       DO UPDATE SET estado = 'inscrito'
+       RETURNING id_curso, id_estudiante, estado`,
+      [body.id_curso, body.id_estudiante],
     );
     return r;
   },

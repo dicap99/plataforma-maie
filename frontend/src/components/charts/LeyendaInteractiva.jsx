@@ -26,6 +26,8 @@ export default function LeyendaInteractiva({ items, ocultas, onAlternar, forma =
             key={it.clave}
             type="button"
             aria-pressed={!oculta}
+            data-serie-nombre={it.nombre}
+            data-serie-color={it.color}
             title={oculta ? `Mostrar ${it.nombre}` : `Ocultar ${it.nombre}`}
             onClick={() => onAlternar(it.clave)}
             className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 text-label-sm transition-colors hover:bg-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-secondary ${

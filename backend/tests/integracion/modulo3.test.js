@@ -336,27 +336,6 @@ describe('Resultados (RF-EVAL-02 a 04)', () => {
     expect(pre.body.data.programa.respuestas_ee).toBe(m3.respuestas.filter((x) => x.periodo === '2025-B' && x.poblacion === 'pregrado').length);
   });
 
-  it('Parágrafo 2: con la opción activa se informan las respuestas extremas excluidas', async () => {
-    // 2026-B: se cargan 11 EE «todo MA» a un docente para superar el umbral de 10 respuestas.
-    const est = asignacionesGeneradas();
-    const objetivo = [...est.values()].flat()[0];
-    const idDocente = ids.docente.get(objetivo.id_docente);
-    const idCohorte = ids.cohorte.get(objetivo.id_cohorte);
-    for (let i = 0; i < 11; i += 1) {
-      const [{ id_respuesta: id }] = await filas(`INSERT INTO evaluacion_respuestas (periodo, tipo_formulario, id_docente, id_cohorte, poblacion)
-        VALUES ($1, 'EE', $2, $3, 'posgrado') RETURNING id_respuesta`, [ACTUAL, idDocente, idCohorte]);
-      await db.query(`INSERT INTO evaluacion_respuesta_items SELECT $1, id_pregunta, 'MA' FROM evaluacion_preguntas WHERE tipo_formulario = 'EE'`, [id]);
-    }
-    const sin = await coord.get(`/eval-docente/resultados?periodo=${ACTUAL}`);
-    expect(sin.body.data.programa.excluidas).toBe(0);
-    await coord.put(`/eval-docente/periodos/${ACTUAL}`, { excluir_extremas: true });
-    const con = await coord.get(`/eval-docente/resultados?periodo=${ACTUAL}`);
-    const u = con.body.data.unidades.find((x) => x.id_docente === idDocente && x.id_cohorte === idCohorte);
-    expect(u.ee.excluidas).toBeGreaterThanOrEqual(11);
-    expect(con.body.data.programa.excluidas).toBeGreaterThanOrEqual(11);
-    await coord.put(`/eval-docente/periodos/${ACTUAL}`, { excluir_extremas: false });
-  });
-
   it('exporta el libro con el formato de Coordinación y los informes PDF', async () => {
     const x = await coord.descargar('/eval-docente/resultados/exportar?periodo=2025-B');
     expect(x.status).toBe(200);
@@ -429,8 +408,11 @@ describe('Lista de pregrado (plantilla → validar → confirmar)', () => {
     expect(r.status).toBe(200);
     const libro = new ExcelJS.Workbook();
     await libro.xlsx.load(r.body);
-    expect(libro.worksheets.map((h) => h.name)).toEqual(['Pregrado', 'Ofertas (referencia)', 'Instrucciones']);
+    expect(libro.worksheets.map((h) => h.name)).toEqual(['Pregrado', 'Ofertas (referencia)']);
     const hoja = libro.getWorksheet('Pregrado');
+    // Sin «Programa de pregrado» (2026-12-09): no se usa en la plataforma.
+    expect(hoja.getRow(1).values.slice(1)).toEqual(['Semestre académico', 'Promoción', 'Curso (código o nombre de la clase)', 'Identificación', 'Nombres', 'Apellidos', 'Correo']);
+    expect(libro.getWorksheet('Ofertas (referencia)').getRow(1).values.slice(1)).toEqual(['Semestre académico', 'Promoción', 'Código de la clase', 'Clase']);
     filasDatos.forEach((f) => hoja.addRow(f));
     return Buffer.from(await libro.xlsx.writeBuffer());
   };
@@ -438,8 +420,8 @@ describe('Lista de pregrado (plantilla → validar → confirmar)', () => {
   it('valida sin guardar, rechaza errores (todo o nada) y al confirmar crea cuentas con contraseña temporal', async () => {
     const curso = datos.cursos.find((c) => c.periodo === ACTUAL);
     const [{ codigo }] = await filas('SELECT codigo FROM clases WHERE nombre = $1', [curso.clase]);
-    const valida = [ACTUAL, curso.cohorte, codigo, 'PRE-9001', 'Ana', 'Prueba Pregrado', 'ana.pregrado@prueba.local', 'Ingeniería Electrónica'];
-    const mala = [ACTUAL, curso.cohorte, 'NO-EXISTE', 'PRE-9002', 'Luis', 'Prueba', 'luis.pregrado@prueba.local', ''];
+    const valida = [ACTUAL, curso.cohorte, codigo, 'PRE-9001', 'Ana', 'Prueba Pregrado', 'ana.pregrado@prueba.local'];
+    const mala = [ACTUAL, curso.cohorte, 'NO-EXISTE', 'PRE-9002', 'Luis', 'Prueba', 'luis.pregrado@prueba.local'];
 
     const conError = await coord.subir('/eval-docente/pregrado/importar?simular=true', 'pregrado.xlsx', await plantillaCon([valida, mala]));
     expect(conError.status).toBe(400);
@@ -465,7 +447,7 @@ describe('Lista de pregrado (plantilla → validar → confirmar)', () => {
     expect(cambio.status).toBe(200);
     const token = cambio.body.data.token;
     const lista = await coord.get(`/eval-docente/pregrado?periodo=${ACTUAL}`);
-    expect(lista.body.data.some((x) => x.email === cred.email && x.programa === 'Ingeniería Electrónica')).toBe(true);
+    expect(lista.body.data.some((x) => x.email === cred.email)).toBe(true);
     // La nueva estudiante ya tiene EE pendientes con los docentes de la oferta (el semestre incluye pregrado).
     const pend = (await conToken(token).get('/eval-docente/pendientes')).body.data.find((p) => p.periodo === ACTUAL);
     expect(pend.formularios.map((f) => f.id_docente).sort()).toEqual(curso.docentes.map((d) => ids.docente.get(d)).sort());

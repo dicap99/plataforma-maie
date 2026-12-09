@@ -26,8 +26,13 @@ const nuevoSegunVista = (vista) => (vista === 'posgrado' ? { rol: 'estudiante', 
     : { rol: vista === 'coordinacion' ? 'coordinador' : 'docente' })
 const VACIO = {
   identificacion: '', nombres: '', apellidos: '', email: '', telefono: '', rol: 'docente', activo: true,
-  id_docente: '', id_cohorte: '',
+  id_docente: '', id_cohorte: '', estado_promocion: 'matriculado',
 }
+// Estado del estudiante en su promoción (2026-12-09). «Graduado» no se elige: sale de su tesis registrada.
+const ESTADOS_PROMOCION = [
+  ['inscrito', 'Inscrito (no se matriculó)'], ['matriculado', 'Matriculado'], ['egresado', 'Egresado'], ['retirado', 'Retirado'],
+]
+const ETIQUETA_ESTADO = { ...Object.fromEntries(ESTADOS_PROMOCION.map(([v, e]) => [v, e.replace(/ \(.*/, '')])), graduado: 'Graduado' }
 const separarCampos = (texto) => String(texto ?? '').split(/\n|,|\s-\s|\+/).map((c) => c.replace(/^[-•\s]+/, '').trim()).filter(Boolean)
 
 // Coordinación registra los cursos en los que participa un docente (el docente solo los consulta en «Mi perfil»).
@@ -100,6 +105,7 @@ export default function UsuariosPage({ embebido = false }) {
   }
   const editar = (u) => setEditando({
     ...u, telefono: u.telefono ?? '', id_docente: u.id_docente ?? '', id_cohorte: u.id_cohorte ? String(u.id_cohorte) : '',
+    estado_promocion: u.estado_promocion ?? 'matriculado',
   })
 
   const q = busqueda.trim().toLowerCase()
@@ -132,7 +138,7 @@ export default function UsuariosPage({ embebido = false }) {
     return (
       <table>
         <thead>
-          <tr><th>Estudiante</th><th>Identificación</th><th>Correo</th><th>Teléfono</th><th>Estado</th><th><span className="sr-only">Acciones</span></th></tr>
+          <tr><th>Estudiante</th><th>Identificación</th><th>Correo</th><th>Teléfono</th><th>En la promoción</th><th>Cuenta</th><th><span className="sr-only">Acciones</span></th></tr>
         </thead>
         <tbody>
           {promociones.map((c) => {
@@ -145,7 +151,7 @@ export default function UsuariosPage({ embebido = false }) {
             if (q && !visibles.length) return null
             return [
               <tr key={`t-${c.id_cohorte}`} className="bg-slate-50 font-semibold">
-                <td colSpan={5}>Promoción {c.nombre} ({c.periodo_inicio} a {c.periodo_fin ?? 'en curso'}) · {n} matriculado(s) reportado(s) · {registrados.length} registrado(s)</td>
+                <td colSpan={6}>Promoción {c.nombre} ({c.periodo_inicio} a {c.periodo_fin ?? 'en curso'}) · {n} matriculado(s) reportado(s) · {registrados.length} registrado(s)</td>
                 <td className="acciones">
                   <button type="button" className="btn-enlace" onClick={() => setEditando({ ...VACIO, rol: 'estudiante', id_cohorte: String(c.id_cohorte) })}>
                     Agregar estudiante
@@ -155,19 +161,20 @@ export default function UsuariosPage({ embebido = false }) {
               ...visibles.map((u) => (
                 <tr key={u.id_usuario}>
                   <td>{u.apellidos} {u.nombres}</td><td>{u.identificacion}</td><td>{u.email}</td>
-                  <td className="nowrap">{u.telefono ?? <span className="texto-suave">—</span>}</td><td>{estado(u)}</td>{acciones(u)}
+                  <td className="nowrap">{u.telefono ?? <span className="texto-suave">—</span>}</td>
+                  <td>{ETIQUETA_ESTADO[u.estado_promocion] ?? '—'}</td><td>{estado(u)}</td>{acciones(u)}
                 </tr>
               )),
               ...Array.from({ length: faltan }, (_, i) => pendiente(`p-${c.id_cohorte}-${i}`,
                 `Promoción ${c.nombre} · estudiante ${registrados.length + i + 1} de ${n} · por registrar`,
-                () => setEditando({ ...VACIO, rol: 'estudiante', id_cohorte: String(c.id_cohorte) }), 6)),
+                () => setEditando({ ...VACIO, rol: 'estudiante', id_cohorte: String(c.id_cohorte) }), 7)),
             ]
           })}
         </tbody>
         <tfoot>
-          <tr className="font-bold"><td colSpan={6}>Total: {reportados} matriculados reportados · {registradosTotal} registrados en la plataforma</td></tr>
+          <tr className="font-bold"><td colSpan={7}>Total: {reportados} matriculados reportados · {registradosTotal} registrados en la plataforma</td></tr>
           <tr>
-            <td colSpan={6}>
+            <td colSpan={7}>
               <button type="button" className="btn btn-secundario" aria-label="Agregar promoción" onClick={() => setNuevaPromocion(true)}>
                 <Icono nombre="add" className="text-[18px]" /> Agregar promoción
               </button>
@@ -412,6 +419,8 @@ function FormularioUsuario({ inicial, cohortes, onClose, onGuardado }) {
     poblacion: inicial.poblacion ?? (inicial.rol === 'estudiante' && inicial.id_usuario && !inicial.id_cohorte ? 'pregrado' : 'posgrado'),
   }))
   const esPregrado = v.rol === 'estudiante' && v.poblacion === 'pregrado'
+  // El graduado lo es por su tesis en esa promoción: su estado no se edita aquí.
+  const graduado = inicial.estado_promocion === 'graduado' && v.id_cohorte === inicial.id_cohorte
   // Cambiar de promoción borra la beca y los beneficios registrados en la anterior.
   const pierdeBeneficios = Boolean(inicial.id_cohorte && v.id_cohorte !== inicial.id_cohorte && (inicial.beca || inicial.beneficios?.length))
   const [errores, setErrores] = useState([])
@@ -428,6 +437,7 @@ function FormularioUsuario({ inicial, cohortes, onClose, onGuardado }) {
       rol: v.rol, activo: v.activo,
       id_docente: esDocente ? v.id_docente || null : null,
       ...(esEstudiante ? { id_cohorte: !esPregrado && v.id_cohorte ? Number(v.id_cohorte) : null } : {}),
+      ...(esEstudiante && !esPregrado && v.id_cohorte && !graduado ? { estado_promocion: v.estado_promocion || 'matriculado' } : {}),
     }
     try {
       const { data } = await (nuevo ? usuariosApi.crearUsuario(datos) : usuariosApi.actualizarUsuario(inicial.id_usuario, datos))
@@ -484,6 +494,26 @@ function FormularioUsuario({ inicial, cohortes, onClose, onGuardado }) {
                   {cohortes.map((c) => <option key={c.id_cohorte} value={c.id_cohorte}>Promoción {c.nombre} ({c.periodo_inicio})</option>)}
                 </select>
               </div>
+              <div className="campo">
+                <label htmlFor="u-estado_promocion">Estado en la promoción *</label>
+                {graduado ? (
+                  <>
+                    <input id="u-estado_promocion" value="Graduado" disabled />
+                    <p className="m-0 texto-suave">Graduado por su tesis registrada en Investigación y movilidad; para cambiarlo, quítelo de la tesis.</p>
+                  </>
+                ) : (
+                  <>
+                    <select required {...campo('estado_promocion')}>
+                      {ESTADOS_PROMOCION.map(([valor, etiqueta]) => <option key={valor} value={valor}>{etiqueta}</option>)}
+                    </select>
+                    <p className="m-0 texto-suave">
+                      {v.estado_promocion === 'retirado'
+                        ? 'El retirado conserva su historial, pero ya no evalúa docentes, no se matricula con toda la promoción y no cuenta como pendiente en la calificación de RA si no tiene notas.'
+                        : 'Queda graduado al registrar su tesis en Investigación y movilidad.'}
+                    </p>
+                  </>
+                )}
+              </div>
               {pierdeBeneficios ? (
                 <p className="m-0 texto-suave" role="alert">
                   Al cambiar de promoción se borran la beca y los beneficios registrados en la promoción {inicial.cohorte}.
@@ -495,12 +525,8 @@ function FormularioUsuario({ inicial, cohortes, onClose, onGuardado }) {
           )}
 
           {/* Sin opciones de perfil (decisión del usuario, 2026-12-08): la cuenta se vincula al perfil del renglón
-              «por registrar» desde el que se abrió, o al perfil de Datos del programa → Docentes con el mismo nombre. */}
-          {v.rol === 'docente' && !v.id_docente && (
-            <p className="campo-ancho m-0 texto-suave">
-              El docente debe estar registrado en Datos del programa → Docentes; la cuenta se vincula a su perfil por el nombre.
-            </p>
-          )}
+              «por registrar» desde el que se abrió, o al perfil de Datos del programa → Docentes con el mismo nombre.
+              Sin texto de ayuda (2026-12-09): los perfiles sin cuenta o incompletos se avisan en el Panel general. */}
 
           <label className="campo-check campo-ancho">
             <input type="checkbox" checked={v.activo} onChange={(e) => setV({ ...v, activo: e.target.checked })} /> Usuario activo

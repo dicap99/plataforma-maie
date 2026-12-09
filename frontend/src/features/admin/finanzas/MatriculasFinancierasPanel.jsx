@@ -115,6 +115,19 @@ export default function MatriculasFinancierasPanel({ cohortes = [] }) {
   const coincide = (f) => !q || `${f.apellidos} ${f.nombres} ${f.identificacion}`.toLowerCase().includes(q)
   const filas = [...(api.data?.posgrado ?? []), ...(api.data?.pregrado ?? [])].filter(coincide)
   const resumen = api.data?.resumen
+  // Posgrado agrupado por promoción (de la más antigua a la más reciente), como en Usuarios; luego el pregrado.
+  const grupos = [
+    ...[...promociones].reverse().map((c) => ({
+      clave: `c-${c.id_cohorte}`,
+      titulo: `Promoción ${c.nombre} (${c.periodo_inicio} a ${c.periodo_fin ?? 'en curso'})`,
+      filas: filas.filter((f) => f.poblacion === 'posgrado' && Number(f.id_cohorte) === c.id_cohorte),
+    })),
+    {
+      clave: 'otras', titulo: 'Posgrado · otra promoción',
+      filas: filas.filter((f) => f.poblacion === 'posgrado' && !promociones.some((c) => c.id_cohorte === Number(f.id_cohorte))),
+    },
+    { clave: 'pregrado', titulo: 'Estudiantes de pregrado', filas: filas.filter((f) => f.poblacion !== 'posgrado') },
+  ].filter((g) => g.filas.length)
 
   const exportar = async () => {
     setExportando(true)
@@ -209,8 +222,6 @@ export default function MatriculasFinancierasPanel({ cohortes = [] }) {
               <tr>
                 <th>Estudiante</th>
                 <th>Identificación</th>
-                <th>Población</th>
-                <th>Promoción</th>
                 <th>Semestre</th>
                 <th>Estado</th>
                 <th className="num">Valor pagado</th>
@@ -219,40 +230,43 @@ export default function MatriculasFinancierasPanel({ cohortes = [] }) {
               </tr>
             </thead>
             <tbody>
-              {filas.map((f) => (
+              {grupos.map((g) => [
+                <tr key={`g-${g.clave}`} className="bg-slate-50 font-semibold">
+                  <td colSpan={7}>{g.titulo} · {g.filas.length} registro(s) · {g.filas.filter((x) => x.pagado).length} pagado(s) · {g.filas.filter((x) => !x.pagado).length} pendiente(s)</td>
+                </tr>,
+                ...g.filas.map((f) => (
                 <tr key={`${f.poblacion}|${f.id_estudiante}|${f.id_cohorte ?? ''}|${f.periodo}`}>
-                  <td>
-                    {f.apellidos} {f.nombres}
-                    {f.cursos && <div className="texto-suave">{f.cursos}</div>}
-                  </td>
-                  <td>{f.identificacion}</td>
-                  <td>{f.poblacion === 'posgrado' ? 'Posgrado' : 'Pregrado'}</td>
-                  <td>{f.cohorte ? `Promoción ${f.cohorte}` : '—'}</td>
-                  <td>{f.periodo}</td>
-                  <td>
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                      f.pagado ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'
-                    }`}>
-                      {f.pagado ? 'Pagado' : 'Pendiente'}
-                    </span>
-                  </td>
-                  <td className="num">{f.pagado ? pesos(f.valor_pagado) : '—'}</td>
-                  <td>
-                    {[f.fecha_pago, f.referencia].filter(Boolean).join(' · ') || <span className="texto-suave">—</span>}
-                  </td>
-                  <td className="acciones whitespace-nowrap">
-                    <button type="button" className="btn-enlace" onClick={() => setEditando(f)}>
-                      {f.id_matricula_fin ? 'Editar' : 'Registrar pago'}
-                    </button>
-                    {f.id_matricula_fin && (
-                      <button type="button" className="btn-enlace peligro" onClick={() => eliminar(f)}>Quitar</button>
-                    )}
-                  </td>
-                </tr>
-              ))}
+                    <td>
+                      {f.apellidos} {f.nombres}
+                      {f.cursos && <div className="texto-suave">{f.cursos}</div>}
+                    </td>
+                    <td>{f.identificacion}</td>
+                    <td>{f.periodo}</td>
+                    <td>
+                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                        f.pagado ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'
+                      }`}>
+                        {f.pagado ? 'Pagado' : 'Pendiente'}
+                      </span>
+                    </td>
+                    <td className="num">{f.pagado ? pesos(f.valor_pagado) : '—'}</td>
+                    <td>
+                      {[f.fecha_pago, f.referencia].filter(Boolean).join(' · ') || <span className="texto-suave">—</span>}
+                    </td>
+                    <td className="acciones whitespace-nowrap">
+                      <button type="button" className="btn-enlace" onClick={() => setEditando(f)}>
+                        {f.id_matricula_fin ? 'Editar' : 'Registrar pago'}
+                      </button>
+                      {f.id_matricula_fin && (
+                        <button type="button" className="btn-enlace peligro" onClick={() => eliminar(f)}>Quitar</button>
+                      )}
+                    </td>
+                  </tr>
+                )),
+              ])}
               {filas.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="texto-suave">
+                  <td colSpan={7} className="texto-suave">
                     No hay estudiantes para los filtros indicados. Indique un semestre académico (p. ej. {periodoAcademico()}) para ver todos los estudiantes pendientes por pagar.
                   </td>
                 </tr>

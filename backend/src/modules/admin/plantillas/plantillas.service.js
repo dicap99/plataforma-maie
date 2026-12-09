@@ -4,12 +4,19 @@ const ExcelJS = require('exceljs');
 const { RECURSOS, porId } = require('../recursos/recursos.definicion');
 const repositorios = require('../recursos/recursos.repository');
 const ApiError = require('../../../utils/ApiError');
-const { HOJA_INSTRUCCIONES } = require('../importaciones/lectorPlantilla');
 const asignacion = require('../importaciones/asignacionDocente');
 const beneficiosEstudiante = require('../importaciones/beneficiosEstudiante');
+const productosEstudiantes = require('../importaciones/productosEstudiantes');
+const referencia = require('../importaciones/estudiantesReferencia');
+const db = require('../../../config/db');
 const reflejo = require('../reportes/reflejo');
 
 const IMPORTABLES = RECURSOS.filter((r) => r.id !== 'parametros');
+// Hojas genéricas del libro (productos va en su hoja propia, con sus estudiantes vinculados).
+const EN_LIBRO = IMPORTABLES.filter((r) => r.enPlantilla !== false);
+// Plantilla vacía: solo lo que se diligencia. Las hojas calculadas de otra hoja y las columnas `noEditable`
+// (p. ej. graduados, que salen de las tesis) se omiten; la exportación con datos sí las trae, con su origen.
+const paraDiligenciar = (r) => ({ ...r, campos: r.campos.filter((c) => !c.noEditable) });
 const COLOR_ENCABEZADO = 'FF0B3D6B';
 const MAX_FILAS_VALIDACION = 500;
 
@@ -22,44 +29,18 @@ const AYUDA_TIPO = {
   semestre: 'Semestre 1 a 4',
   booleano: 'Valores: Sí, No',
   docente: 'Nombre completo del docente tal como aparece en "Docentes UDENAR-EXTERNOS"',
+  estudiante: `Estudiante registrado en la promoción de la fila (Apellidos Nombres), de la hoja "${referencia.HOJA_ESTUDIANTES}"`,
 };
 const LISTAS = {
   cohorte: `'Promociones y Estudiantes'!$A$2:$A$${MAX_FILAS_VALIDACION}`,
   docente: `'Docentes UDENAR-EXTERNOS'!$A$2:$A$${MAX_FILAS_VALIDACION}`,
+  estudiante: referencia.LISTA_ESTUDIANTES,
 };
 
 const letra = (n) => {
   let s = '';
   for (let x = n; x > 0; x = Math.floor((x - 1) / 26)) s = String.fromCharCode(65 + ((x - 1) % 26)) + s;
   return s;
-};
-
-const hojaInstrucciones = (libro) => {
-  const h = libro.addWorksheet(HOJA_INSTRUCCIONES);
-  h.getColumn(1).width = 110;
-  const lineas = [
-    ['PLANTILLA DE IMPORTACIÓN — PLATAFORMA MaIE (Módulo de Procesos Administrativos)', { bold: true, size: 14 }],
-    [''],
-    ['1. Diligencie cada hoja a partir de la fila 2. No cambie los nombres de las hojas ni los encabezados de la fila 1.'],
-    ['2. Registre primero las promociones en "Promociones y Estudiantes"; las demás hojas las referencian por su nombre (I, II, III…).'],
-    ['3. Deje vacías las celdas que aún no aplican (p. ej. semestres no cursados). Los encabezados en negrita con * son obligatorios.'],
-    ['4. No agregue filas de totales, promedios ni porcentajes: la plataforma los calcula.'],
-    ['5. Si una fila ya existe (misma promoción/periodo), la importación la actualiza.'],
-    ['   En "Asignación docente" cada fila es un docente en un curso; el semestre es el de la promoción (1 a 4) y el curso es el código o nombre de la materia (Gestión académica › Materias).'],
-    ['   En "Beneficios por estudiante" cada fila es un beneficio de un estudiante en un semestre (una sola beca por semestre); el estudiante debe estar registrado en su promoción y queda con exactamente los beneficios de sus filas.'],
-    ['6. Puede dejar hojas vacías; solo se importan las filas diligenciadas. Si hay errores no se guarda nada y se listan por hoja y fila.'],
-    ['7. En la exportación con datos, las hojas que la plataforma calcula desde Gestión académica (promociones, beneficios, cursos y'],
-    ['   docentes, producción científica y contrataciones) traen el registro histórico guardado; la columna «Origen (informativo)»'],
-    ['   indica qué filas se calculan y con qué cifras las muestra la plataforma. Esa columna no se importa.'],
-    [''],
-    ['Hojas:', { bold: true }],
-    ...[...IMPORTABLES, asignacion.ASIGNACION, beneficiosEstudiante.BENEFICIOS_ESTUDIANTE].map((r) => [`• ${r.hoja} (${r.requisito}): ${r.titulo}`]),
-  ];
-  lineas.forEach(([texto, font], i) => {
-    const c = h.getCell(i + 1, 1);
-    c.value = texto;
-    if (font) c.font = font;
-  });
 };
 
 // `origenDe(fila)`: texto de la columna informativa «Origen» (solo hojas con reflejo, en la exportación).
@@ -83,7 +64,8 @@ const hojaRecurso = (libro, recurso, filas, origenDe = null) => {
     celda.font = { bold: campo.required, color: { argb: 'FFFFFFFF' } };
     celda.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLOR_ENCABEZADO } };
     celda.alignment = { wrapText: true, vertical: 'middle' };
-    const ayuda = campo.type === 'enum' ? `Valores: ${campo.options.join(', ')}` : AYUDA_TIPO[campo.type];
+    const ayuda = [campo.type === 'enum' ? `Valores: ${campo.options.join(', ')}` : AYUDA_TIPO[campo.type], campo.ayuda]
+      .filter(Boolean).join('. ') || null;
     if (ayuda || campo.required) celda.note = [campo.required ? 'Obligatorio.' : '', ayuda ?? ''].join(' ').trim();
     if (campo.required) celda.value = `${campo.label} *`;
   });
@@ -96,7 +78,8 @@ const hojaRecurso = (libro, recurso, filas, origenDe = null) => {
     if (campo.type === 'enum') regla = { type: 'list', formulae: [`"${campo.options.join(',')}"`] };
     if (campo.type === 'booleano') regla = { type: 'list', formulae: ['"Sí,No"'] };
     if (campo.type === 'semestre') regla = { type: 'whole', operator: 'between', formulae: [1, 4] };
-    if (LISTAS[campo.type]) regla = { type: 'list', formulae: [LISTAS[campo.type]] };
+    const lista = LISTAS[campo.lista ?? campo.type];
+    if (lista) regla = { type: 'list', formulae: [lista] };
     if (!regla) return;
     h.dataValidations.add(`${col}2:${col}${MAX_FILAS_VALIDACION}`, {
       ...regla,
@@ -150,16 +133,22 @@ module.exports = {
     const libro = new ExcelJS.Workbook();
     libro.creator = 'Plataforma MaIE';
     libro.created = new Date();
-    hojaInstrucciones(libro);
     const datos = conDatos
       ? Object.fromEntries(await Promise.all(IMPORTABLES.map(async (r) => [r.id, await repositorios[r.id].list()])))
       : {};
     const origenes = conDatos ? await origenesDeReflejo(datos) : {};
-    for (const recurso of IMPORTABLES) {
-      hojaRecurso(libro, recurso, datos[recurso.id] ?? [], origenes[recurso.id] ?? null);
+    for (const recurso of EN_LIBRO) {
+      if (conDatos) hojaRecurso(libro, recurso, datos[recurso.id] ?? [], origenes[recurso.id] ?? null);
+      else if (!recurso.calculadaDesde) hojaRecurso(libro, paraDiligenciar(recurso), []);
     }
-    hojaRecurso(libro, await asignacion.definicion(), conDatos ? await asignacion.listar() : []);
-    hojaRecurso(libro, beneficiosEstudiante.BENEFICIOS_ESTUDIANTE, conDatos ? await beneficiosEstudiante.listar() : []);
+    const especial = (r) => (conDatos ? r : paraDiligenciar(r));
+    const productos = conDatos ? await productosEstudiantes.listar() : [];
+    hojaRecurso(libro, productosEstudiantes.definicion(productos), productos);
+    hojaRecurso(libro, especial(await asignacion.definicion()), conDatos ? await asignacion.listar() : []);
+    hojaRecurso(libro, especial(beneficiosEstudiante.BENEFICIOS_ESTUDIANTE), conDatos ? await beneficiosEstudiante.listar() : []);
+    await referencia.hojaReferencia(libro, db, {
+      font: { bold: true, color: { argb: 'FFFFFFFF' } }, fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: COLOR_ENCABEZADO } },
+    });
     const fecha = new Date().toISOString().slice(0, 10);
     return {
       nombreArchivo: conDatos ? `MaIE_datos_administrativos_${fecha}.xlsx` : 'MaIE_plantilla_importacion.xlsx',

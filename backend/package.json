@@ -8,12 +8,12 @@
     "dev": "nodemon src/server.js",
     "test": "jest",
     "test:integracion": "jest --config jest.integracion.config.js --runInBand",
-    "datos:sinteticos": "node scripts/poblarSintetico.js"
+    "datos:sinteticos": "node scripts/poblarSintetico.js",
+    "datos:base-sintetica": "node scripts/baseSintetica.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
-    "csv-parse": "^7.0.2",
     "dotenv": "^16.6.1",
     "exceljs": "^4.4.0",
     "express": "^4.22.3",

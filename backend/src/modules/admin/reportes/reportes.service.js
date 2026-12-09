@@ -26,7 +26,7 @@ module.exports = {
       periodosRA.avanceAbiertos().then(avanceRA.resumir),
     ]);
     const resultado = estadisticas.calcular(datos);
-    return { ...resultado, alertas: alertas.calcular(resultado, periodos, new Date(), calificacion) };
+    return { ...resultado, alertas: alertas.calcular(resultado, periodos, new Date(), calificacion, datos.docentes) };
   },
 
   // Hojas de Información académica que reflejan Gestión académica (promociones, beneficios y cursos

@@ -30,7 +30,9 @@ describe('Beneficios del estudiante por semestre', () => {
       ],
       [{ id_cohorte: 1, nombre: 'I' }, { id_cohorte: 2, nombre: 'II' }],
     );
-    expect(i).toMatchObject({ becas_100: 1, asistentes_investigacion: 2, ayudantes_docencia: 0, origen: 'gestion' });
+    // Registro incompleto (2026-12-09): lo registrado es menor que la hoja → se muestra la hoja y se avisa.
+    expect(i).toMatchObject({ becas_100: 3, asistentes_investigacion: 4, ayudantes_docencia: 1, origen: 'gestion' });
+    expect(i.incompletas.map((x) => x.columna)).toEqual(['becas_100', 'asistentes_investigacion', 'ayudantes_docencia']);
     expect(i.reflejados).toEqual(expect.arrayContaining(['becas_100', 'asistentes_investigacion', 'ayudantes_docencia']));
     // Sin beneficios por semestre: becas de los estudiantes, asistentes y ayudantes de la hoja.
     expect(ii).toMatchObject({ becas_100: 2, asistentes_investigacion: 6, ayudantes_docencia: 2 });

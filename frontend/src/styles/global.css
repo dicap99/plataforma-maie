@@ -154,7 +154,7 @@ img {
   font-weight: 600;
 }
 
-/* Modal (CsvUploaderModal) */
+/* Modal (ImportarArchivoModal) */
 .modal-fondo {
   position: fixed;
   inset: 0;

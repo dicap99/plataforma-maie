@@ -30,7 +30,6 @@ module.exports = ({ exito, errores, cuerpo, roles, ref, PERIODO }) => {
         incluye_pregrado: { type: 'boolean', description: 'También evalúan los estudiantes de pregrado' },
         fecha_apertura: { type: 'string', format: 'date', nullable: true },
         fecha_cierre: { type: 'string', format: 'date', nullable: true },
-        excluir_extremas: { type: 'boolean', description: 'Parágrafo 2 del Art. 12: excluir respuestas extremas si hay más de 10' },
         publicado: { type: 'boolean', description: 'Resultados visibles para los docentes (RF-EVAL-05)' },
         publicado_en: { type: 'string', format: 'date-time', nullable: true },
         abierta: { type: 'boolean', description: 'Si hoy recibe respuestas' },
@@ -41,7 +40,7 @@ module.exports = ({ exito, errores, cuerpo, roles, ref, PERIODO }) => {
     PeriodoEvaluacionEntrada: {
       type: 'object',
       properties: {
-        habilitada: { type: 'boolean' }, incluye_pregrado: { type: 'boolean' }, excluir_extremas: { type: 'boolean' },
+        habilitada: { type: 'boolean' }, incluye_pregrado: { type: 'boolean' },
         fecha_apertura: { type: 'string', format: 'date', nullable: true }, fecha_cierre: { type: 'string', format: 'date', nullable: true },
       },
     },
@@ -224,7 +223,6 @@ module.exports = ({ exito, errores, cuerpo, roles, ref, PERIODO }) => {
           properties: {
             id_curso: { type: 'integer', minimum: 1 },
             id_estudiante: { type: 'string', format: 'uuid' },
-            programa: { type: 'string', maxLength: 150, nullable: true },
           },
         }),
         responses: { 201: exito({ type: 'object' }, 'Inscrito'), ...errores(400, 401, 403, 404, 409) },

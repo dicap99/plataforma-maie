@@ -8,6 +8,7 @@ const { VALORES_BENEFICIO } = require('../../utils/beneficios');
 const controller = require('./usuarios.controller');
 
 const { COORDINADOR } = ROLES;
+const ESTADOS_PROMOCION = ['inscrito', 'matriculado', 'egresado', 'graduado', 'retirado'];
 const router = Router();
 
 const reglas = () => [
@@ -27,6 +28,8 @@ const reglas = () => [
   body(['afiliacion', 'departamento', 'universidad', 'campos_formacion']).not().exists()
     .withMessage('El perfil docente se edita en Datos del programa → Docentes'),
   body('id_cohorte').optional({ values: 'null' }).isInt({ min: 1 }).withMessage('Promoción inválida').toInt(),
+  // Estado del estudiante en su promoción (2026-12-09); «graduado» no se elige: sale de su tesis registrada.
+  body('estado_promocion').optional().isIn(ESTADOS_PROMOCION).withMessage(`Estado en la promoción: ${ESTADOS_PROMOCION.join(', ')}`),
   validate,
 ];
 // Beneficios por semestre del estudiante (pestaña «Beneficios»): reemplazan los anteriores.

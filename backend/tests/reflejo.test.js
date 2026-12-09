@@ -11,15 +11,23 @@ describe('Reflejo de Gestión académica en Información académica', () => {
       { id_cohorte: 2, inscritos: 9, matriculados: 7, egresados: 0, graduados: 0 },
     ]);
     expect(i).toMatchObject({ inscritos: 12, matriculados: 11, egresados: 9, origen: 'registro' });
-    expect(ii).toMatchObject({ inscritos: 9, matriculados: 7, egresados: null, graduados: 0, aprobados_sem1: 8, origen: 'gestion' });
-    // 7 matriculados registrados de 8 en la hoja: registro incompleto, que se avisa.
+    // 7 matriculados registrados de 8 en la hoja: registro incompleto; se muestra la hoja y se avisa.
+    expect(ii).toMatchObject({ inscritos: 9, matriculados: 8, egresados: null, graduados: 0, aprobados_sem1: 8, origen: 'gestion' });
     expect(ii.registro_parcial).toEqual({ registrados: 7, en_hoja: 8 });
+    expect(ii.incompletas).toEqual([{ columna: 'matriculados', registrados: 7, en_hoja: 8 }]);
     expect(i.registro_parcial).toBeUndefined();
   });
 
   it('con todos los matriculados registrados no hay aviso de registro incompleto', () => {
     const [, ii] = combinarCohortes(hojaCohortes, [{ id_cohorte: 2, inscritos: 8, matriculados: 8, egresados: 0, graduados: 0 }]);
     expect(ii.registro_parcial).toBeUndefined();
+    expect(ii.incompletas).toBeUndefined();
+  });
+
+  it('graduados sin tesis registradas: se conserva la hoja y se avisa', () => {
+    const [i] = combinarCohortes(hojaCohortes, [{ id_cohorte: 1, inscritos: 12, matriculados: 11, egresados: 9, graduados: 0 }]);
+    expect(i).toMatchObject({ egresados: 9, graduados: 9, origen: 'gestion' });
+    expect(i.incompletas).toEqual([{ columna: 'graduados', registrados: 0, en_hoja: 9 }]);
   });
 
   it('las becas por tipo salen de los estudiantes y el resto de beneficios de la hoja', () => {
@@ -31,7 +39,9 @@ describe('Reflejo de Gestión académica en Información académica', () => {
       ],
       hojaCohortes,
     );
-    expect(filas[0]).toMatchObject({ becas_100: 1, becas_hora_catedra: 2, asistentes_investigacion: 4, origen: 'gestion' });
+    // becas_100: 1 registrada de 3 en la hoja → se conserva la hoja; hora cátedra: 2 > 0 → la del registro.
+    expect(filas[0]).toMatchObject({ becas_100: 3, becas_hora_catedra: 2, asistentes_investigacion: 4, origen: 'gestion' });
+    expect(filas[0].incompletas).toEqual([{ columna: 'becas_100', registrados: 1, en_hoja: 3 }]);
     expect(filas[1]).toMatchObject({ id_cohorte: 2, cohorte: 'II', becas_sintraunicol: 1, asistentes_investigacion: 0, origen: 'gestion' });
     // Sin fila en la hoja: al editarla desde Información académica se crea en lugar de actualizarse.
     expect(filas[0].sin_registro).toBeUndefined();

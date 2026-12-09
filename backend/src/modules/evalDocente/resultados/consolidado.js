@@ -4,7 +4,7 @@
 // IDST-D por docente, IDSC-Prom e IDSC-Prog, y el resumen estadístico de las calificaciones en cada nivel.
 // EE, EC y AE por separado (sin pesos ni resultado combinado).
 const {
-  resultadoFormulario, idsc, consolidadoCalificaciones, filtrarExtremas, cuentaParaDocente,
+  resultadoFormulario, idsc, consolidadoCalificaciones,
 } = require('../acuerdo058');
 
 const POBLACION_FILTRO = ['todas', 'posgrado', 'pregrado'];
@@ -16,13 +16,10 @@ const conNombre = (us) => us.map((u) => ({ docente: u.docente, caracteristicas: 
 
 // preguntas: todas las activas (los tres formularios); unidades: unidadesDelPeriodo + las que solo
 // aparecen en respuestas; respuestas: [{ tipo_formulario, id_docente, id_cohorte, poblacion, comentario, items }]
-// config: { excluir_extremas }; poblacion: 'todas' | 'posgrado' | 'pregrado' (solo afecta al EE);
-// estudiantesPromocion: { [id_cohorte]: número de estudiantes de la promoción } (Parágrafo 2).
-const consolidar = ({ preguntas, unidades, respuestas, config = {}, poblacion = 'todas', estudiantesPromocion = {} }) => {
-  const excluirExtremas = Boolean(config.excluir_extremas);
+// poblacion: 'todas' | 'posgrado' | 'pregrado' (solo afecta al EE).
+const consolidar = ({ preguntas, unidades, respuestas, poblacion = 'todas' }) => {
   const deTipo = (tipo) => preguntas.filter((p) => p.tipo_formulario === tipo);
   const formularios = { EE: deTipo('EE'), EC: deTipo('EC'), AE: deTipo('AE') };
-  const idsDocenteEE = formularios.EE.filter((p) => cuentaParaDocente(p.caracteristica)).map((p) => p.id_pregunta);
 
   const mapa = new Map(unidades.map((u) => [clave(u.id_docente, u.id_cohorte), { ...u, EE: [], EC: [], AE: [] }]));
   for (const r of respuestas) {
@@ -31,25 +28,13 @@ const consolidar = ({ preguntas, unidades, respuestas, config = {}, poblacion = 
     if (u) u[r.tipo_formulario].push(r);
   }
 
-  // Parágrafo 2: se aplica por unidad (docente en una promoción) con el tamaño de SU promoción. Las
-  // respuestas que quedan son las que entran en todos los niveles (docente, promoción y programa).
-  for (const u of mapa.values()) {
-    const { incluidas, excluidas } = filtrarExtremas(u.EE, idsDocenteEE, {
-      activa: excluirExtremas, estudiantesPromocion: estudiantesPromocion[u.id_cohorte] ?? null,
-    });
-    u.EE = incluidas;
-    u.excluidasEE = excluidas;
-  }
-  const excluidasTotal = [...mapa.values()].reduce((s, u) => s + u.excluidasEE, 0);
 
   const resultadoUnidades = [...mapa.values()]
     .sort((a, b) => comparar(a.cohorte_inicio, b.cohorte_inicio) || comparar(a.docente, b.docente))
-    .map(({ EE, EC, AE, excluidasEE, ...u }) => ({
+    .map(({ EE, EC, AE, ...u }) => ({
       ...u,
-      estudiantes_promocion: estudiantesPromocion[u.id_cohorte] ?? null,
       poblaciones: { posgrado: EE.filter((r) => r.poblacion === 'posgrado').length, pregrado: EE.filter((r) => r.poblacion === 'pregrado').length },
-      ee: EE.length ? resultadoFormulario(formularios.EE, EE, { excluidas: excluidasEE }) : null,
-      // EC y AE son de una sola persona: el Parágrafo 2 (extremas) no aplica.
+      ee: EE.length ? resultadoFormulario(formularios.EE, EE) : null,
       ec: EC.length ? resultadoFormulario(formularios.EC, EC) : null,
       ae: AE.length ? resultadoFormulario(formularios.AE, AE) : null,
     }));
@@ -76,7 +61,7 @@ const consolidar = ({ preguntas, unidades, respuestas, config = {}, poblacion = 
     }));
 
   // Programa (IDSC-Prog): un docente con varias promociones en el semestre cuenta una vez, con todas sus
-  // respuestas EE del semestre juntas (ya filtradas por el Parágrafo 2 en cada promoción).
+  // respuestas EE del semestre juntas.
   const porDocente = new Map();
   for (const u of mapa.values()) {
     if (!u.EE.length) continue;
@@ -86,7 +71,7 @@ const consolidar = ({ preguntas, unidades, respuestas, config = {}, poblacion = 
   const docentesPrograma = [...porDocente.values()].map((d) => ({ docente: d.docente, ...resultadoFormulario(formularios.EE, d.respuestas) }));
 
   return {
-    configuracion: { excluir_extremas: excluirExtremas, poblacion },
+    configuracion: { poblacion },
     unidades: resultadoUnidades,
     promociones,
     programa: {
@@ -94,7 +79,6 @@ const consolidar = ({ preguntas, unidades, respuestas, config = {}, poblacion = 
       idsc: idsc(docentesPrograma),
       ...consolidadoCalificaciones(docentesPrograma),
       respuestas_ee: conEE.reduce((s, u) => s + u.ee.respuestas, 0),
-      excluidas: excluidasTotal,
     },
   };
 };

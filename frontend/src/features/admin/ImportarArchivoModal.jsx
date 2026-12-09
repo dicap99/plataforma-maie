@@ -7,27 +7,22 @@ import { fecha, pesos } from '../../utils/formato'
 const FORMATOS = {
   estadisticas: 'Libro histórico «Estadísticas MaIE»',
   plantilla: 'Plantilla oficial de importación',
-  csv: 'CSV de una hoja',
   'gastos-pdf': 'Informe de gastos de la Oficina de Presupuesto (PSP-GEF-FR-03)',
 }
 
-// Importación masiva CSV/Excel (RF-ADM-01, RF-ADM-02) en dos pasos:
+// Importación masiva desde Excel (RF-ADM-01, RF-ADM-02) en dos pasos:
 // 1) validar (simulación, no guarda nada)  2) importar (todo o nada).
 // El PDF de gastos de una promoción actualiza su corte en «Presupuesto» y muestra los valores anterior → nuevo.
 // `soloPdf`: solo el informe de gastos (botón «Cargar informe de corte» de Presupuesto y finanzas).
 const TIPOS = {
-  'text/csv': ['.csv'],
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'],
   'application/pdf': ['.pdf'],
 }
 
-export default function CsvUploaderModal({ recursos = [], soloPdf = false, onClose, onImportado }) {
+export default function ImportarArchivoModal({ soloPdf = false, onClose, onImportado }) {
   const [archivo, setArchivo] = useState(null)
-  const [recursoCsv, setRecursoCsv] = useState('')
   const [resultado, setResultado] = useState(null) // { ok, simulacion, data | error }
   const [procesando, setProcesando] = useState(false)
-
-  const esCsv = archivo?.name.toLowerCase().endsWith('.csv')
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     multiple: false,
@@ -41,7 +36,7 @@ export default function CsvUploaderModal({ recursos = [], soloPdf = false, onClo
   const ejecutar = async (simular) => {
     setProcesando(true)
     try {
-      const { data } = await importarArchivo(archivo, { simular, ...(esCsv ? { recurso: recursoCsv } : {}) })
+      const { data } = await importarArchivo(archivo, { simular })
       setResultado({ ok: true, simulacion: simular, data })
       if (!simular) onImportado?.()
     } catch (error) {
@@ -65,8 +60,8 @@ export default function CsvUploaderModal({ recursos = [], soloPdf = false, onClo
       ) : (
         <>
           <p className="texto-suave">
-            Suba el libro «Estadísticas MaIE» tal como lo maneja Coordinación, la plantilla oficial, un CSV de una sola hoja
-            o el informe PDF de gastos de una promoción (Oficina de Presupuesto, PSP-GEF-FR-03).
+            Suba el libro «Estadísticas MaIE» tal como lo maneja Coordinación, la plantilla oficial o el informe
+            PDF de gastos de una promoción (Oficina de Presupuesto, PSP-GEF-FR-03).
             Primero se valida y luego se confirma la importación; si hay errores no se guarda nada.
           </p>
           <p>
@@ -79,21 +74,9 @@ export default function CsvUploaderModal({ recursos = [], soloPdf = false, onClo
         <input {...getInputProps()} />
         {archivo
           ? <strong>{archivo.name}</strong>
-          : <span>Arrastre {soloPdf ? 'el informe .pdf' : 'un archivo .xlsx, .csv o .pdf'}, o haga clic para seleccionarlo</span>}
+          : <span>Arrastre {soloPdf ? 'el informe .pdf' : 'un archivo .xlsx o .pdf'}, o haga clic para seleccionarlo</span>}
       </div>
 
-      {esCsv && (
-        <div className="campo" style={{ marginTop: '1rem' }}>
-          <label htmlFor="recurso-csv">Hoja destino del CSV</label>
-          {/* Cambiar la hoja destino invalida la validación anterior: hay que volver a simular. */}
-          <select id="recurso-csv" value={recursoCsv} onChange={(e) => { setRecursoCsv(e.target.value); setResultado(null) }} required>
-            <option value="">Seleccione…</option>
-            {recursos.filter((r) => r.editable && r.id !== 'parametros').map((r) => (
-              <option key={r.id} value={r.id}>{r.titulo}</option>
-            ))}
-          </select>
-        </div>
-      )}
 
       {resultado && (
         <div className="resultado-importacion" role={resultado.ok ? 'status' : 'alert'}>
@@ -167,7 +150,7 @@ export default function CsvUploaderModal({ recursos = [], soloPdf = false, onClo
           <button
             type="button"
             className="btn btn-primario"
-            disabled={!archivo || procesando || (esCsv && !recursoCsv) || (resultado?.ok && !resultado.simulacion)}
+            disabled={!archivo || procesando || (resultado?.ok && !resultado.simulacion)}
             onClick={() => ejecutar(true)}
           >
             {procesando ? 'Validando…' : 'Validar archivo'}

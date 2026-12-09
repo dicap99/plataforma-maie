@@ -359,16 +359,15 @@ describe('Importación (RF-ADM-01/02) y estadísticas (RF-ADM-05)', () => {
     await libro.xlsx.load(vacia.body);
     libro.getWorksheet('Docentes UDENAR-EXTERNOS').addRow(['Docente Asignación Prueba', null, 'Control', 'UDENAR']);
     const hoja = libro.getWorksheet('Asignación docente');
-    hoja.addRow(['II', 2, 'Docente Asignación Prueba', 'Profundización', 'CB1-01']); // componente errado: advertencia
-    hoja.addRow(['II', 3, 'docente asignación prueba', null, 'Optimización']); // por nombre de la clase
+    // La plantilla vacía no trae «Componente»: lo fija la materia.
+    expect(hoja.getRow(1).values.slice(1)).toEqual(['Promoción *', 'Semestre de la promoción *', 'Docente *', 'Curso (código o nombre de la clase) *']);
+    hoja.addRow(['II', 2, 'Docente Asignación Prueba', 'CB1-01']);
+    hoja.addRow(['II', 3, 'docente asignación prueba', 'Optimización']); // por nombre de la clase
     const archivo = Buffer.from(await libro.xlsx.writeBuffer());
 
     const res = await coord.subir('/admin/importaciones', archivo, 'asignacion.xlsx');
     expect(res.status).toBe(201);
     expect(res.body.data.resumen.find((r) => r.hoja === 'Asignación docente')).toMatchObject({ filas: 2, insertados: 2 });
-    expect(res.body.data.advertencias).toEqual(expect.arrayContaining([
-      expect.objectContaining({ hoja: 'Asignación docente', mensaje: expect.stringMatching(/componente Básico/) }),
-    ]));
     // Promoción II empezó en 2021-A: su semestre 2 es 2021-B y el 3 es 2022-A.
     const { rows } = await db.query(`
       SELECT cl.codigo, c.periodo FROM cursos c JOIN clases cl ON cl.id_clase = c.id_clase
@@ -396,7 +395,7 @@ describe('Importación (RF-ADM-01/02) y estadísticas (RF-ADM-05)', () => {
     });
     const libro = new ExcelJS.Workbook();
     await libro.xlsx.load(vacia.body);
-    libro.getWorksheet('Asignación docente').addRow(['II', 4, 'Docente Asignación Prueba', null, 'Curso que no existe']);
+    libro.getWorksheet('Asignación docente').addRow(['II', 4, 'Docente Asignación Prueba', 'Curso que no existe']);
     const res = await coord.subir('/admin/importaciones', Buffer.from(await libro.xlsx.writeBuffer()), 'mal.xlsx');
     expect(res.status).toBe(400);
     expect(res.body.error.details.errores).toEqual([
@@ -443,7 +442,9 @@ describe('Importación (RF-ADM-01/02) y estadísticas (RF-ADM-05)', () => {
 
     const fila = (await coord.get('/admin/academico/reflejo')).body.data.beneficios.find((b) => b.cohorte === 'II');
     // Cuenta estudiantes (no semestres) y, al haber beneficios por semestre, también los asistentes.
-    expect(fila).toMatchObject({ becas_100: 1, becas_hora_catedra: 1, asistentes_investigacion: 1, ayudantes_docencia: 0, origen: 'gestion' });
+    // Registro incompleto (2026-12-09): 1 asistente registrado de 6 en la hoja → se muestra la hoja y se avisa.
+    expect(fila).toMatchObject({ becas_100: 1, becas_hora_catedra: 1, asistentes_investigacion: 6, ayudantes_docencia: 0, origen: 'gestion' });
+    expect(fila.incompletas).toEqual(expect.arrayContaining([expect.objectContaining({ columna: 'asistentes_investigacion', registrados: 1 })]));
 
     await coord.delete(`/usuarios/${creado.body.data.id_usuario}`);
     expect(await contar('estudiante_beneficios')).toBe(0);
@@ -463,9 +464,13 @@ describe('Importación (RF-ADM-01/02) y estadísticas (RF-ADM-05)', () => {
     const libro = new ExcelJS.Workbook();
     await libro.xlsx.load(vacia.body);
     const hoja = libro.getWorksheet('Beneficios por estudiante');
-    hoja.addRow(['II', 444, 'Plantilla Ana', 1, 'Beca SINTRAUNICOL']);
-    hoja.addRow(['II', '444', null, 2, 'Beca SINTRAUNICOL']);
-    hoja.addRow(['II', '444', null, 2, 'Asistente de investigación']);
+    // El estudiante se elige por nombre (Apellidos Nombres) de la hoja de referencia (2026-12-09).
+    expect(hoja.getRow(1).values.slice(1)).toEqual(['Promoción *', 'Estudiante *', 'Semestre de la promoción *', 'Beneficio *', 'Detalle (proyecto o cursos)']);
+    const ref = libro.getWorksheet('Estudiantes (referencia)');
+    expect(ref.getSheetValues().slice(2).map((r) => r.slice(1))).toEqual(expect.arrayContaining([['II', 'Plantilla Ana']]));
+    hoja.addRow(['II', 'Plantilla Ana', 1, 'Beca SINTRAUNICOL']);
+    hoja.addRow(['II', 'PLANTILLA  ANA', 2, 'Beca SINTRAUNICOL']);
+    hoja.addRow(['II', 'plantilla ana', 2, 'Asistente de investigación']);
 
     const res = await coord.subir('/admin/importaciones', Buffer.from(await libro.xlsx.writeBuffer()), 'beneficios.xlsx');
     expect(res.status).toBe(201);
@@ -474,10 +479,11 @@ describe('Importación (RF-ADM-01/02) y estadísticas (RF-ADM-05)', () => {
     expect(usuario.beca).toBe('sintraunicol');
     expect(usuario.beneficios).toHaveLength(3); // la ayudantía del semestre 4 ya no está en la hoja
     const fila = (await coord.get('/admin/academico/reflejo')).body.data.beneficios.find((b) => b.cohorte === 'II');
-    expect(fila).toMatchObject({ becas_sintraunicol: 1, asistentes_investigacion: 1, ayudantes_docencia: 0 });
+    expect(fila).toMatchObject({ becas_sintraunicol: 1, asistentes_investigacion: 6, ayudantes_docencia: 0 });
+    expect(fila.incompletas).toEqual(expect.arrayContaining([expect.objectContaining({ columna: 'asistentes_investigacion', registrados: 1 })]));
 
-    hoja.addRow(['II', '444', null, 1, 'Beca 100 %']);
-    hoja.addRow(['II', '999', null, 1, 'Beca 100 %']);
+    hoja.addRow(['II', 'Plantilla Ana', 1, 'Beca 100 %']);
+    hoja.addRow(['II', 'Nadie Registrado 999', 1, 'Beca 100 %']);
     const mal = await coord.subir('/admin/importaciones', Buffer.from(await libro.xlsx.writeBuffer()), 'mal.xlsx');
     expect(mal.status).toBe(400);
     expect(mal.body.error.details.errores).toEqual(expect.arrayContaining([
@@ -535,7 +541,7 @@ describe('Importación (RF-ADM-01/02) y estadísticas (RF-ADM-05)', () => {
   });
 
   it('la tesis se registra con su(s) estudiante(s), que cuentan como graduados de la promoción', async () => {
-    const { rows: [ii] } = await db.query("SELECT id_cohorte FROM cohortes WHERE nombre = 'II'");
+    const { rows: [ii] } = await db.query("SELECT id_cohorte, graduados FROM cohortes WHERE nombre = 'II'");
     const est = (await coord.post('/usuarios', {
       identificacion: '556', nombres: 'Tesis', apellidos: 'Prueba', email: 'tesis@udenar.edu.co', rol: 'estudiante', id_cohorte: ii.id_cohorte,
     })).body.data;
@@ -551,7 +557,9 @@ describe('Importación (RF-ADM-01/02) y estadísticas (RF-ADM-05)', () => {
       const estado = async () => (await db.query('SELECT estado FROM cohorte_estudiantes WHERE id_estudiante = $1', [est.id_usuario])).rows[0].estado;
       expect(await estado()).toBe('graduado');
       const promo = (await coord.get('/admin/academico/reflejo')).body.data.cohortes.find((c) => c.id_cohorte === ii.id_cohorte);
-      expect(promo).toMatchObject({ origen: 'gestion', graduados: 1 });
+      // 1 tesis registrada de los graduados de la hoja: se muestra la hoja y se avisa que faltan tesis.
+      expect(promo).toMatchObject({ origen: 'gestion', graduados: Math.max(1, ii.graduados ?? 0) });
+      expect(promo.incompletas).toEqual(expect.arrayContaining([expect.objectContaining({ columna: 'graduados', registrados: 1 })]));
       // No puede quedar sin estudiantes ni cambiar de tipo por edición.
       expect((await coord.put(`/admin/productos/${idTesis}/estudiantes`, { estudiantes: [] })).status).toBe(400);
       expect((await coord.put(`/admin/productos/${idTesis}`, { id_cohorte: ii.id_cohorte, tipo: 'Artículo', cita })).status).toBe(400);
@@ -615,9 +623,9 @@ describe('Importación (RF-ADM-01/02) y estadísticas (RF-ADM-05)', () => {
 
     // Un solo estudiante registrado de los matriculados de la hoja: cifras de Gestión, con aviso.
     const reflejada = (await coord.get('/admin/academico/reflejo')).body.data.cohortes.find((c) => c.nombre === 'II');
-    expect(reflejada).toMatchObject({ origen: 'gestion', matriculados: 1, registro_parcial: { registrados: 1, en_hoja: ii.matriculados } });
+    expect(reflejada).toMatchObject({ origen: 'gestion', matriculados: ii.matriculados, registro_parcial: { registrados: 1, en_hoja: ii.matriculados } });
     const alertas = (await coord.get('/admin/reportes/estadisticas')).body.data.alertas;
-    expect(alertas.find((a) => a.tipo === 'datos').detalle).toMatch(/Promoción II: 1 estudiante matriculado registrado/);
+    expect(alertas.find((a) => a.tipo === 'datos').detalle).toMatch(/Promoción II: registro de estudiantes incompleto \(.*matriculados 1 de /);
 
     // El formulario no envía las columnas reflejadas: el PUT las conserva y actualiza las demás.
     const put = await coord.put(`/admin/cohortes/${ii.id_cohorte}`, {
@@ -635,12 +643,79 @@ describe('Importación (RF-ADM-01/02) y estadísticas (RF-ADM-05)', () => {
     await coord.delete(`/usuarios/${estudiante.id_usuario}`);
   });
 
-  it('la hoja calculada «Cursos y docentes por semestre» no se importa por CSV y las ofertas caen en la promoción', async () => {
-    const csv = 'Promoción;Semestre;N.° cursos;Docentes invitados UDENAR;Docentes invitados externos\nII;1;3;1;1\n';
-    const res = await coord.subir('/admin/importaciones?recurso=cohorte-semestres', Buffer.from(csv), 'cursos.csv');
-    expect(res.status).toBe(400);
-    expect(res.body.error.message).toMatch(/no se edita/);
+  it('el estado en la promoción se edita con el usuario; «graduado» solo sale de la tesis', async () => {
+    const { rows: [ii] } = await db.query("SELECT id_cohorte FROM cohortes WHERE nombre = 'II'");
+    const datos = { identificacion: '666', nombres: 'Rita', apellidos: 'Retiro Prueba', email: 'rita.retiro@udenar.edu.co', rol: 'estudiante', id_cohorte: ii.id_cohorte };
+    const creado = await coord.post('/usuarios', datos);
+    const id = creado.body.data.id_usuario;
+    const estadoDe = async () => (await db.query('SELECT estado FROM cohorte_estudiantes WHERE id_estudiante = $1', [id])).rows[0].estado;
+    try {
+      expect(await estadoDe()).toBe('matriculado');
+      expect((await coord.put(`/usuarios/${id}`, { ...datos, estado_promocion: 'retirado' })).status).toBe(200);
+      expect(await estadoDe()).toBe('retirado');
+      expect((await coord.get(`/usuarios/${id}`)).body.data.estado_promocion).toBe('retirado');
+      expect((await coord.put(`/usuarios/${id}`, { ...datos, estado_promocion: 'graduado' })).status).toBe(400);
+      expect((await coord.put(`/usuarios/${id}`, { ...datos, estado_promocion: 'jubilado' })).status).toBe(400);
 
+      const tesis = await coord.post('/admin/productos', { tipo: 'Tesis', id_cohorte: ii.id_cohorte, cita: 'Retiro, R. Tesis de estado', id_estudiantes: [id] });
+      expect(tesis.status).toBe(201);
+      expect(await estadoDe()).toBe('graduado');
+      const cambio = await coord.put(`/usuarios/${id}`, { ...datos, estado_promocion: 'egresado' });
+      expect(cambio.status).toBe(400);
+      expect(cambio.body.error.message).toMatch(/tesis/);
+      expect((await coord.put(`/usuarios/${id}`, { ...datos, estado_promocion: 'graduado' })).status).toBe(200);
+      expect((await coord.put(`/usuarios/${id}`, { ...datos, telefono: '+57 300' })).status).toBe(200); // sin estado: no cambia
+      expect(await estadoDe()).toBe('graduado');
+    } finally {
+      await db.query("DELETE FROM productos_investigacion WHERE cita = 'Retiro, R. Tesis de estado'");
+      await coord.delete(`/usuarios/${id}`);
+    }
+  });
+
+  it('«Productos de investigación» y «Pasantías detalladas» vinculan estudiantes por nombre; la tesis los gradúa', async () => {
+    const { rows: [ii] } = await db.query("SELECT id_cohorte FROM cohortes WHERE nombre = 'II'");
+    const creado = await coord.post('/usuarios', {
+      identificacion: '555', nombres: 'Tito', apellidos: 'Tesista Prueba', email: 'tito.tesista@udenar.edu.co',
+      rol: 'estudiante', id_cohorte: ii.id_cohorte,
+    });
+    const vacia = await coord.get('/admin/plantillas').buffer(true).parse((res, cb) => {
+      const partes = [];
+      res.on('data', (c) => partes.push(c)).on('end', () => cb(null, Buffer.concat(partes)));
+    });
+    const libro = new ExcelJS.Workbook();
+    await libro.xlsx.load(vacia.body);
+    const productos = libro.getWorksheet('Productos de investigación');
+    expect(productos.getRow(1).values.slice(1)).toEqual(['Promoción *', 'Tipo de producto *', 'Cita bibliográfica *', 'Año', 'Enlace (DOI o URL)',
+      'Estudiante 1', 'Estudiante 2', 'Estudiante 3', 'Estudiante 4', 'Estudiante 5']);
+    const cita = 'Tesista, T. «Tesis cargada con la plantilla». Universidad de Nariño, 2026.';
+    productos.addRow(['II', 'Tesis', cita, 2026, null, 'Tesista Prueba Tito']);
+    try {
+      const res = await coord.subir('/admin/importaciones', Buffer.from(await libro.xlsx.writeBuffer()), 'productos.xlsx');
+      expect(res.status).toBe(201);
+      expect(res.body.data.resumen.find((r) => r.hoja === 'Productos de investigación')).toMatchObject({ filas: 1, insertados: 1 });
+      const { rows: [e] } = await db.query('SELECT estado FROM cohorte_estudiantes WHERE id_estudiante = $1', [creado.body.data.id_usuario]);
+      expect(e.estado).toBe('graduado');
+
+      // Tesis sin estudiantes, estudiante de otra promoción o pasantía con un nombre no registrado: no se guarda nada.
+      const mal = new ExcelJS.Workbook();
+      await mal.xlsx.load(vacia.body);
+      mal.getWorksheet('Productos de investigación').addRow(['II', 'Tesis', 'Otra tesis sin estudiantes', 2026]);
+      mal.getWorksheet('Productos de investigación').addRow(['I', 'Artículo', 'Artículo X', 2026, null, 'Tesista Prueba Tito']);
+      mal.getWorksheet('Pasantías detalladas').addRow(['II', 'Nacional', 'Nadie Registrado', 'Empresa X', new Date('2026-01-10')]);
+      const r = await coord.subir('/admin/importaciones', Buffer.from(await mal.xlsx.writeBuffer()), 'mal.xlsx');
+      expect(r.status).toBe(400);
+      expect(r.body.error.details.errores).toEqual(expect.arrayContaining([
+        expect.objectContaining({ hoja: 'Productos de investigación', mensaje: expect.stringMatching(/al menos un estudiante/) }),
+        expect.objectContaining({ hoja: 'Productos de investigación', mensaje: expect.stringMatching(/no está registrado en la promoción I /) }),
+        expect.objectContaining({ hoja: 'Pasantías detalladas', mensaje: expect.stringMatching(/Nadie Registrado/) }),
+      ]));
+    } finally {
+      await db.query('DELETE FROM productos_investigacion WHERE cita = $1', [cita]);
+      await coord.delete(`/usuarios/${creado.body.data.id_usuario}`);
+    }
+  });
+
+  it('las ofertas caen dentro de los cuatro semestres de la promoción', async () => {
     const { rows: [ii] } = await db.query("SELECT id_cohorte FROM cohortes WHERE nombre = 'II'");
     const { rows: [clase] } = await db.query("SELECT id_clase FROM clases WHERE codigo = 'CE2-01'");
     const fuera = await coord.post('/admin/cursos', { id_clase: clase.id_clase, id_cohorte: ii.id_cohorte, periodo: '2030-A' });
@@ -648,11 +723,12 @@ describe('Importación (RF-ADM-01/02) y estadísticas (RF-ADM-05)', () => {
     expect(fuera.body.error.message).toMatch(/cuatro semestres/);
   });
 
-  it('CSV de un recurso', async () => {
+  it('no acepta CSV (solo .xlsx o .pdf)', async () => {
     const csv = 'Periodo;Promociones;N.° OPS;Valor OPS\n2022-A;I, II;3;36800000\n';
-    const res = await coord.subir('/admin/importaciones?recurso=contrataciones', Buffer.from(csv), 'ops.csv');
-    expect(res.status).toBe(201);
-    expect(await contar('contrataciones_periodo')).toBe(3);
+    const res = await coord.subir('/admin/importaciones', Buffer.from(csv), 'ops.csv');
+    expect(res.status).toBe(400);
+    expect(res.body.error.message).toMatch(/\.xlsx o \.pdf/);
+    expect(await contar('contrataciones_periodo')).toBe(2);
   });
 
   it('calcula el informe con los datos importados', async () => {
@@ -661,6 +737,6 @@ describe('Importación (RF-ADM-01/02) y estadísticas (RF-ADM-05)', () => {
     const { promociones, contrataciones } = res.body.data;
     expect(promociones.totales.inscritos).toBe(31);
     expect(promociones.indicadores.pct_egresados).toBeCloseTo(18 / 27, 6);
-    expect(contrataciones.totales).toEqual({ n_ops: 7, valor: 65721461 });
+    expect(contrataciones.totales).toEqual({ n_ops: 4, valor: 28921461 });
   });
 });

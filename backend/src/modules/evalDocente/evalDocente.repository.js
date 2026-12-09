@@ -6,7 +6,7 @@ const db = require('../../config/db');
 const q = (cliente) => cliente ?? db;
 
 // ---- Habilitación por semestre ----------------------------------------------------------------
-const COLUMNAS_PERIODO = `periodo, habilitada, incluye_pregrado, fecha_apertura, fecha_cierre, excluir_extremas,
+const COLUMNAS_PERIODO = `periodo, habilitada, incluye_pregrado, fecha_apertura, fecha_cierre,
   publicado, publicado_en, actualizado_en`;
 
 const periodo = async (p, cliente) =>
@@ -19,7 +19,7 @@ const semestresConOfertas = async () =>
   (await db.query(`SELECT periodo FROM cursos UNION SELECT periodo FROM evaluacion_periodos ORDER BY periodo DESC`)).rows.map((r) => r.periodo);
 
 const guardarPeriodo = async (p, datos, idUsuario) => {
-  const campos = ['habilitada', 'incluye_pregrado', 'fecha_apertura', 'fecha_cierre', 'excluir_extremas', 'publicado']
+  const campos = ['habilitada', 'incluye_pregrado', 'fecha_apertura', 'fecha_cierre', 'publicado']
     .filter((c) => datos[c] !== undefined);
   const valores = campos.map((c) => datos[c]);
   const insertar = campos.length ? `, ${campos.join(', ')}` : '';
@@ -104,15 +104,6 @@ const respuestas = async ({ periodo: p = null, idDocente = null, tipos = null } 
       AND ($3::text[] IS NULL OR r.tipo_formulario::text = ANY($3))
     GROUP BY r.id_respuesta
     ORDER BY r.periodo, r.tipo_formulario, r.id_docente, r.id_cohorte, md5(r.id_respuesta::text)`, [p, idDocente, tipos])).rows;
-
-// Estudiantes de cada promoción (Parágrafo 2 del Art. 12): los registrados no retirados; si la promoción
-// aún no tiene estudiantes registrados, los matriculados que reporta el libro (cohortes.matriculados).
-const estudiantesPorPromocion = async () =>
-  Object.fromEntries((await db.query(`
-    SELECT h.id_cohorte, COALESCE(NULLIF(COUNT(ce.id_estudiante) FILTER (WHERE ce.estado <> 'retirado'), 0), h.matriculados) AS n
-    FROM cohortes h
-    LEFT JOIN cohorte_estudiantes ce ON ce.id_cohorte = h.id_cohorte
-    GROUP BY h.id_cohorte, h.matriculados`)).rows.filter((r) => r.n !== null).map((r) => [r.id_cohorte, Number(r.n)]));
 
 // Datos de docentes y promociones que aparecen en respuestas (para unidades sin oferta vigente).
 const unidadesConRespuestas = async ({ periodo: p = null, idDocente = null } = {}) =>
@@ -227,6 +218,6 @@ const perfilDocente = async (idDocente) =>
 module.exports = {
   periodo, periodos, semestresConOfertas, guardarPeriodo,
   ofertas, inscripcionesPosgrado, inscripcionesPregrado, docentePropio,
-  preguntas, preguntasDelPeriodo, respuestas, unidadesConRespuestas, estudiantesPorPromocion, constanciasDe, ecAeHechas, avance,
+  preguntas, preguntasDelPeriodo, respuestas, unidadesConRespuestas, constanciasDe, ecAeHechas, avance,
   guardarEE, barajarEE, guardarNominal, nominal, tieneRespuestas, perfilDocente,
 };

@@ -29,11 +29,8 @@ const CATEGORIAS = [
 // Parágrafo 1: «desempeño satisfactorio» = Gran Fortaleza o Fortaleza.
 const SATISFACTORIAS = new Set(['GF', 'F']);
 
-// Parágrafo 2 del Art. 12: la promoción debe tener MÁS de 10 estudiantes para considerar la exclusión.
-const UMBRAL_EXTREMAS = 10;
-
 // Característica 0 del EE («Autoevaluación del estudiante»): evalúa al estudiante, no al docente; se
-// reporta aparte y no entra en IDST-D, IDSC ni en el Parágrafo 2. Criterio por ratificar con el Comité.
+// reporta aparte y no entra en IDST-D ni en IDSC. Criterio por ratificar con el Comité.
 const cuentaParaDocente = (caracteristica) => caracteristica !== 0;
 
 const categoria = (pctIp) => {
@@ -93,26 +90,6 @@ const indicadores = (conteos) => {
   };
 };
 
-// Parágrafo 2: una respuesta es extrema si TODAS las variables del docente valen MA (o todas MI).
-const valoracionExtrema = (items, idsPreguntasDocente) => {
-  if (!idsPreguntasDocente.length) return null;
-  const valores = idsPreguntasDocente.map((id) => items[id]);
-  if (valores.every((v) => v === 'MA')) return 'MA';
-  if (valores.every((v) => v === 'MI')) return 'MI';
-  return null;
-};
-
-// Aplica la opción del Parágrafo 2 («se considerará eliminar»): solo si Coordinación la activa y la
-// PROMOCIÓN tiene más de 10 estudiantes. Si no se conoce el tamaño de la promoción, las respuestas de
-// posgrado sirven de cota inferior (cada estudiante responde una vez por docente). Devuelve las incluidas
-// y cuántas se excluyeron.
-const filtrarExtremas = (respuestas, idsPreguntasDocente, { activa, estudiantesPromocion = null, umbral = UMBRAL_EXTREMAS }) => {
-  const estudiantes = estudiantesPromocion ?? respuestas.filter((r) => r.poblacion !== 'pregrado').length;
-  if (!activa || estudiantes <= umbral) return { incluidas: respuestas, excluidas: 0 };
-  const incluidas = respuestas.filter((r) => !valoracionExtrema(r.items, idsPreguntasDocente));
-  return { incluidas, excluidas: respuestas.length - incluidas.length };
-};
-
 // IDST-D (Parágrafo 1): proporción (0–1) de calificaciones GF o F «obtenidas en cada variable» sobre el
 // total de calificaciones del docente. Solo cuentan las variables del docente (sin la característica 0)
 // con %IP definido.
@@ -139,9 +116,8 @@ const resumenEstadistico = (items) => {
 
 // Resultado de un formulario (EE, EC o AE) para una unidad evaluada (docente en una promoción y semestre).
 // preguntas: [{ id_pregunta, caracteristica, nombre_caracteristica, codigo, orden, texto }] del formulario.
-// respuestas: [{ items: { [id_pregunta]: 'MA'|'A'|'I'|'MI'|'NA' }, comentario? }], ya filtradas por el
-// Parágrafo 2 si aplica (`excluidas` informa cuántas se quitaron).
-const resultadoFormulario = (preguntas, respuestas, { excluidas = 0 } = {}) => {
+// respuestas: [{ items: { [id_pregunta]: 'MA'|'A'|'I'|'MI'|'NA' }, comentario? }].
+const resultadoFormulario = (preguntas, respuestas) => {
   const ordenadas = [...preguntas].sort((a, b) => a.orden - b.orden);
 
   const variables = ordenadas.map((p) => {
@@ -172,7 +148,6 @@ const resultadoFormulario = (preguntas, respuestas, { excluidas = 0 } = {}) => {
   const delDocente = variables.filter((v) => v.cuenta_docente);
   return {
     respuestas: respuestas.length,
-    excluidas,
     caracteristicas: porCaracteristica,
     variables,
     estadistica: resumenEstadistico(delDocente.map((v) => ({ etiqueta: v.codigo, pct_ip: v.pct_ip }))),
@@ -228,15 +203,12 @@ module.exports = {
   PESOS,
   CATEGORIAS,
   SATISFACTORIAS,
-  UMBRAL_EXTREMAS,
   cuentaParaDocente,
   categoria,
   categorizar,
   contar,
   sumarConteos,
   indicadores,
-  valoracionExtrema,
-  filtrarExtremas,
   idstD,
   resumenEstadistico,
   resultadoFormulario,

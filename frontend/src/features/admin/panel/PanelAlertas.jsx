@@ -14,6 +14,7 @@ const ICONO_TIPO = {
   presupuesto: 'account_balance_wallet',
   datos: 'sync',
   calificacion_ra: 'fact_check',
+  docentes: 'badge',
 }
 
 function Nivel({ nivel }) {

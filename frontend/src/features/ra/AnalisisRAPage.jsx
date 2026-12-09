@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import * as adminApi from '../../api/adminApi'
 import * as cursosApi from '../../api/cursosApi'
 import * as raApi from '../../api/raApi'
+import { capturarPantalla } from '../../utils/informePantalla'
 import useApi from '../../hooks/useApi'
 import { Cargando, ErrorApi } from '../../components/common/Estado.jsx'
 import Icono from '../../components/common/Icono.jsx'
@@ -196,7 +197,7 @@ function NivelesPorGrupo({ titulo, serie, niveles, eje }) {
 // Todos los criterios evaluados, del promedio más bajo al más alto (solo rúbricas completas).
 function TablaCriterios({ criterios, niveles }) {
   return (
-    <section className="rounded-xl bg-surface-container-lowest p-space-md shadow-sm">
+    <section className="rounded-xl bg-surface-container-lowest p-space-md shadow-sm" data-informe="seccion">
       <h2 className="m-0 font-display text-headline-sm text-primary">Desempeño por criterio de rúbrica</h2>
       <p className="m-0 mb-space-sm text-body-sm text-on-surface-variant">
         {criterios.length} criterio(s) evaluados, ordenados del promedio más bajo al más alto. Solo cuentan las rúbricas completas.
@@ -231,6 +232,7 @@ export default function AnalisisRAPage() {
   const [params, setParams] = useSearchParams()
   const activo = PESTANAS.some((p) => p.id === params.get('pestana')) ? params.get('pestana') : PESTANAS[0].id
   const [f, setF] = useState(FILTROS_VACIOS)
+  const pantalla = useRef(null) // raíz de lo que se lleva al informe PDF
   const [exportando, setExportando] = useState(false)
   const [exportandoPdf, setExportandoPdf] = useState(false)
   const [errorExportar, setErrorExportar] = useState(null)
@@ -272,11 +274,12 @@ export default function AnalisisRAPage() {
     }
   }
 
+  // El PDF lleva lo que se ve en pantalla: filtros, vista, indicadores y gráficas visibles (2026-12-09).
   const exportarPdf = async () => {
     setExportandoPdf(true)
     setErrorExportar(null)
     try {
-      await raApi.informePdfRA(consulta)
+      await raApi.informePdfRA(await capturarPantalla(pantalla.current, 'Análisis del programa'))
     } catch (err) {
       setErrorExportar(err)
     } finally {
@@ -285,7 +288,7 @@ export default function AnalisisRAPage() {
   }
 
   return (
-    <div className="flex flex-col gap-space-lg">
+    <div className="flex flex-col gap-space-lg" ref={pantalla}>
       <header className="flex flex-col gap-space-sm md:flex-row md:items-end md:justify-between">
         <div>
           <div className="inline-flex items-center gap-1 text-label-sm font-semibold uppercase tracking-wider text-secondary">

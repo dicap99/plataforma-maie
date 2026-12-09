@@ -1,23 +1,24 @@
-// RF-ADM-01/02 — Importación masiva desde Excel/CSV.
-// Formatos: libro histórico "Estadísticas MaIE", plantilla oficial (.xlsx) o CSV de un recurso.
+// RF-ADM-01/02 — Importación masiva desde Excel.
+// Formatos: libro histórico "Estadísticas MaIE" o plantilla oficial (.xlsx); sin CSV (decisión del usuario, 2026-12-09).
 // RF-ADM-03 — Informe PDF de gastos de la Oficina de Presupuesto (PSP-GEF-FR-03): actualiza el corte de la promoción.
 // Todo se guarda en UNA transacción: si alguna fila tiene errores no se guarda nada.
 const path = require('path');
 const ExcelJS = require('exceljs');
 const db = require('../../../config/db');
 const ApiError = require('../../../utils/ApiError');
-const { ROLES } = require('../../../utils/roles');
 const { validarFila } = require('../../../shared/crud/campos');
 const { RECURSOS, porId } = require('../recursos/recursos.definicion');
 const repositorios = require('../recursos/recursos.repository');
 const { leerEstadisticas } = require('./lectorEstadisticas');
-const { esPlantilla, leerPlantilla, leerCsv } = require('./lectorPlantilla');
+const { esPlantilla, leerPlantilla } = require('./lectorPlantilla');
 const { leerGastosPdf } = require('./lectorGastosPdf');
 const asignacion = require('./asignacionDocente');
 const beneficiosEstudiante = require('./beneficiosEstudiante');
+const productosEstudiantes = require('./productosEstudiantes');
+const referencia = require('./estudiantesReferencia');
 
 // Hojas de la plantilla que no son recursos (cada módulo exporta HOJA y guardar), en orden de guardado.
-const HOJAS_ESPECIALES = [asignacion, beneficiosEstudiante];
+const HOJAS_ESPECIALES = [productosEstudiantes, asignacion, beneficiosEstudiante];
 
 // Recursos que se pueden importar (la tabla de parámetros se alimenta aparte).
 const IMPORTABLES = RECURSOS.filter((r) => r.id !== 'parametros');
@@ -29,20 +30,7 @@ class Simulacion extends Error {
   }
 }
 
-const leerArchivo = async (file, query) => {
-  const ext = path.extname(file.originalname).toLowerCase();
-  if (ext === '.csv') {
-    const recurso = porId[query.recurso];
-    if (!recurso || recurso.id === 'parametros') {
-      throw ApiError.badRequest('Para un CSV indique el recurso destino (?recurso=cohortes, beneficios, …)');
-    }
-    // Un CSV es una edición directa de la hoja: solo las que Coordinación puede editar. «Cursos y docentes
-    // por semestre» se calcula de las ofertas; su histórico entra con el libro «Estadísticas MaIE» o la plantilla.
-    if (!recurso.rolesEscritura.includes(ROLES.COORDINADOR)) {
-      throw ApiError.badRequest(`La hoja «${recurso.hoja}» no se edita: se calcula en la plataforma`);
-    }
-    return { formato: 'csv', ...leerCsv(file.buffer, recurso) };
-  }
+const leerArchivo = async (file) => {
   const libro = new ExcelJS.Workbook();
   try {
     await libro.xlsx.load(file.buffer);
@@ -50,7 +38,7 @@ const leerArchivo = async (file, query) => {
     throw ApiError.badRequest('No se pudo leer el archivo .xlsx (¿está dañado o protegido?)');
   }
   return esPlantilla(libro)
-    ? { formato: 'plantilla', ...leerPlantilla(libro, [...IMPORTABLES, ...HOJAS_ESPECIALES.map((h) => h.HOJA)]) }
+    ? { formato: 'plantilla', ...leerPlantilla(libro, [...IMPORTABLES.filter((r) => r.enPlantilla !== false), ...HOJAS_ESPECIALES.map((h) => h.HOJA)]) }
     : { formato: 'estadisticas', ...leerEstadisticas(libro) };
 };
 
@@ -82,6 +70,10 @@ const guardar = async (lectura, simular) => {
       const { rows } = await cliente.query('SELECT id_cohorte, nombre FROM cohortes');
       const idPorPromocion = new Map(rows.map((r) => [r.nombre.toUpperCase(), r.id_cohorte]));
       const campoCohorte = recurso.campos.find((c) => c.type === 'cohorte');
+      // Columnas con lista de estudiantes (p. ej. «Pasantías detalladas»): el nombre debe ser de un estudiante
+      // registrado en la promoción de la fila; se guarda tal como lo muestra la plataforma.
+      const conEstudiante = recurso.campos.filter((c) => c.lista === 'estudiante');
+      const estudiante = conEstudiante.length ? await referencia.buscador(cliente) : null;
 
       for (const { fila, hoja, promocion, valores } of filas) {
         const crudos = { ...valores };
@@ -94,6 +86,16 @@ const guardar = async (lectura, simular) => {
           }
           crudos.id_cohorte = idCohorte;
         }
+        let ajeno = false;
+        for (const c of conEstudiante) {
+          if (crudos[c.name] === undefined || crudos[c.name] === null || String(crudos[c.name]).trim() === '') continue;
+          const e = estudiante(promocion ?? '', crudos[c.name]);
+          if (!e) {
+            errores.push({ hoja, fila, mensaje: `El estudiante "${String(crudos[c.name]).trim()}" no está registrado en la promoción "${promocion ?? ''}" (Gestión académica › Usuarios)` });
+            ajeno = true;
+          } else crudos[c.name] = e.nombre;
+        }
+        if (ajeno) continue;
         const { valores: limpios, errores: erroresFila } = validarFila(recurso.campos, crudos);
         if (erroresFila.length) {
           errores.push(...erroresFila.map((mensaje) => ({ hoja, fila, mensaje })));
@@ -233,11 +235,11 @@ const importarGastosPdf = async (file, simular) => {
 };
 
 module.exports = {
-  // POST /admin/importaciones — multipart "archivo"; ?simular=true valida sin guardar; ?recurso= para CSV.
+  // POST /admin/importaciones — multipart "archivo" (.xlsx o .pdf); ?simular=true valida sin guardar.
   async importar({ file, query }) {
-    if (!file) throw ApiError.badRequest('Adjunte un archivo .xlsx, .csv o .pdf en el campo "archivo"');
+    if (!file) throw ApiError.badRequest('Adjunte un archivo .xlsx o .pdf en el campo "archivo"');
     if (path.extname(file.originalname).toLowerCase() === '.pdf') return importarGastosPdf(file, query.simular === 'true');
-    const lectura = await leerArchivo(file, query);
+    const lectura = await leerArchivo(file);
     const totalFilas = Object.values(lectura.datos).reduce((s, f) => s + f.length, 0);
     if (totalFilas === 0) {
       throw ApiError.badRequest('No se encontraron datos para importar en el archivo', {

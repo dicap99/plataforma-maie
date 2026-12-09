@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import * as adminApi from '../../api/adminApi'
 import * as cursosApi from '../../api/cursosApi'
 import * as raApi from '../../api/raApi'
+import { capturarPantalla } from '../../utils/informePantalla'
 import useApi from '../../hooks/useApi'
 import { Cargando, ErrorApi } from '../../components/common/Estado.jsx'
 import Icono from '../../components/common/Icono.jsx'
@@ -192,7 +193,7 @@ function BuscadorEstudiante({ estudiantes, valor, onChange, disabled }) {
 
 function Seccion({ titulo, subtitulo, acciones, children }) {
   return (
-    <section className="rounded-xl bg-surface-container-lowest p-space-lg shadow-sm">
+    <section className="rounded-xl bg-surface-container-lowest p-space-lg shadow-sm" data-informe="seccion">
       <div className="flex flex-col justify-between gap-space-sm pb-space-md sm:flex-row sm:items-center">
         <div>
           <h2 className="font-display text-headline-md text-primary">{titulo}</h2>
@@ -351,6 +352,7 @@ const vacio = () => Promise.resolve({ data: null })
 // Consolidado académico de resultados de aprendizaje (RF-RA-03, RF-RA-04; mockup Coordinador).
 // Primero se elige cómo agrupar; después aparecen los filtros propios de esa opción, en cascada.
 export default function ConsolidadoRAPage() {
+  const pantalla = useRef(null) // raíz de lo que se lleva al informe PDF
   const [agrupar, setAgrupar] = useState('')
   const [f, setF] = useState(FILTROS_VACIOS)
   const [exportando, setExportando] = useState(false)
@@ -484,11 +486,12 @@ export default function ConsolidadoRAPage() {
     }
   }
 
+  // El PDF lleva lo que se ve en pantalla: filtros, vista, indicadores y gráficas visibles (2026-12-09).
   const exportarPdf = async () => {
     setExportandoPdf(true)
     setErrorExportar(null)
     try {
-      await raApi.informePdfRA(params)
+      await raApi.informePdfRA(await capturarPantalla(pantalla.current, 'Consolidado académico de RA'))
     } catch (err) {
       setErrorExportar(err)
     } finally {
@@ -501,7 +504,7 @@ export default function ConsolidadoRAPage() {
   const rasConDatos = datos?.filas ? [...new Set(datos.filas.flatMap((x) => Object.keys(x.detalle ?? {})))].sort() : []
 
   return (
-    <div className="flex flex-col gap-space-lg">
+    <div className="flex flex-col gap-space-lg" ref={pantalla}>
       <header className="flex flex-col gap-space-sm md:flex-row md:items-end md:justify-between">
         <div>
           <div className="inline-flex items-center gap-1 text-label-sm font-semibold uppercase tracking-wider text-secondary">

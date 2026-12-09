@@ -51,7 +51,6 @@ const listarPregrado = async ({ periodo = null, id_cohorte = null } = {}) =>
     `WITH base AS (
        SELECT cp.id_estudiante, c.id_cohorte, c.periodo,
               STRING_AGG(DISTINCT cl.nombre, ', ' ORDER BY cl.nombre) AS cursos,
-              MAX(cp.programa) AS programa,
               BOOL_OR(cp.estado <> 'retirado') AS vigente
        FROM curso_estudiantes_pregrado cp
        JOIN cursos c ON c.id_curso = cp.id_curso
@@ -64,7 +63,7 @@ const listarPregrado = async ({ periodo = null, id_cohorte = null } = {}) =>
        SELECT COALESCE(b.id_estudiante, mf.id_estudiante) AS id_estudiante,
               COALESCE(b.id_cohorte, mf.id_cohorte) AS id_cohorte,
               COALESCE(b.periodo, mf.periodo) AS periodo,
-              b.cursos, b.programa, b.vigente, mf.id_matricula_fin,
+              b.cursos, b.vigente, mf.id_matricula_fin,
               COALESCE(mf.pagado, FALSE) AS pagado,
               COALESCE(mf.valor_pagado, 0)::float8 AS valor_pagado,
               mf.fecha_pago::text AS fecha_pago,
@@ -81,7 +80,7 @@ const listarPregrado = async ({ periodo = null, id_cohorte = null } = {}) =>
      )
      SELECT x.id_matricula_fin, x.id_estudiante, u.identificacion, u.nombres, u.apellidos, u.email,
             'pregrado'::varchar AS poblacion, x.id_cohorte, h.nombre AS cohorte,
-            x.periodo, x.cursos, x.programa, COALESCE(x.vigente, TRUE) AS vigente,
+            x.periodo, x.cursos, COALESCE(x.vigente, TRUE) AS vigente,
             x.pagado, x.valor_pagado, x.fecha_pago, x.referencia, x.observaciones
      FROM combinados x
      JOIN usuarios u ON u.id_usuario = x.id_estudiante

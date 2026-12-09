@@ -169,7 +169,6 @@ export default function ResultadosEvaluacionPage() {
           <div className="grid gap-space-md sm:grid-cols-2 xl:grid-cols-3">
             <TarjetaKpi etiqueta="Docentes evaluados (EE)" valor={d.programa.docentes} icono="groups" destacado />
             <TarjetaKpi etiqueta="Respuestas de estudiantes" valor={d.programa.respuestas_ee} icono="how_to_reg">
-              {d.configuracion.excluir_extremas && <Insignia>{d.programa.excluidas} extremas excluidas (Parágrafo 2)</Insignia>}
             </TarjetaKpi>
             <TarjetaKpi etiqueta="Promociones evaluadas" valor={promociones.length} icono="school" />
           </div>

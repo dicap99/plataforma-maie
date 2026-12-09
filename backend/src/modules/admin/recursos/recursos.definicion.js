@@ -11,6 +11,11 @@
 // - omitibles: columnas que el PUT puede omitir para conservar lo guardado (por defecto, `reflejados`)
 // - noEditable (en un campo): se muestra y se importa del libro, pero la API no lo crea ni lo modifica.
 // - calculados: columnas de solo lectura que se derivan de otras tablas ({ name, label, sql } con alias t).
+// - calculadaDesde: la hoja se calcula de otra (texto con la fuente); no va en la plantilla vacía, solo en la
+//   exportación con datos y en la importación del histórico.
+// - ayuda (en un campo): indicación que la plantilla muestra en la nota del encabezado.
+// - lista (en un campo): lista desplegable de la plantilla (p. ej. 'estudiante': estudiantes registrados).
+// - enPlantilla: false → la plantilla usa una hoja propia con el mismo nombre (importaciones/productosEstudiantes.js).
 const { ROLES } = require('../../../utils/roles');
 
 const { COORDINADOR, DOCENTE } = ROLES;
@@ -21,6 +26,8 @@ const cohorte = { name: 'id_cohorte', label: 'Promoción', type: 'cohorte', requ
 // Tipos de producto en el orden de las columnas de «Producción científica» (reflejo.js).
 const TIPOS_PRODUCTO = ['Artículo', 'Ponencia', 'Software', 'Prototipo', 'Tesis'];
 const ORDEN_COHORTE = 'c.periodo_inicio, c.nombre';
+const AYUDA_ESTUDIANTES = 'En las promociones con estudiantes registrados en Gestión académica la plataforma la calcula; diligénciela solo para el histórico.';
+const AYUDA_DISTRIBUCION = 'Opcional: si se deja vacía, la plataforma la calcula con el porcentaje del programa sobre el saldo.';
 
 const RECURSOS = [
   {
@@ -40,12 +47,12 @@ const RECURSOS = [
       { name: 'nombre', label: 'Promoción', type: 'texto', required: true },
       { name: 'periodo_inicio', label: 'Inicio', type: 'periodo', required: true },
       { name: 'periodo_fin', label: 'Fin', type: 'periodo', required: true },
-      { name: 'inscritos', label: 'Inscritos al I semestre', type: 'entero', required: true },
-      { name: 'matriculados', label: 'Matriculados al I semestre', type: 'entero', required: true },
+      { name: 'inscritos', label: 'Inscritos al I semestre', type: 'entero', required: true, ayuda: AYUDA_ESTUDIANTES },
+      { name: 'matriculados', label: 'Matriculados al I semestre', type: 'entero', required: true, ayuda: AYUDA_ESTUDIANTES },
       { name: 'aprobados_sem1', label: 'Aprobaron I semestre', type: 'entero' },
       { name: 'aprobados_sem2', label: 'Aprobaron II semestre', type: 'entero' },
       { name: 'aprobados_sem3', label: 'Aprobaron III semestre', type: 'entero' },
-      { name: 'egresados', label: 'Aprobaron IV semestre (egresados)', type: 'entero' },
+      { name: 'egresados', label: 'Aprobaron IV semestre (egresados)', type: 'entero', ayuda: AYUDA_ESTUDIANTES },
       // No se edita (decisión del usuario, 2026-12-08): se calcula de las tesis registradas con sus estudiantes
       // (reflejo.js); el valor guardado es el histórico del libro para las promociones sin registros.
       { name: 'graduados', label: 'Graduados', type: 'entero', noEditable: true },
@@ -66,7 +73,6 @@ const RECURSOS = [
     campos: [
       cohorte,
       { name: 'estudiantes_equilibrio', label: 'Estudiantes del punto de equilibrio', type: 'entero', required: true },
-      { name: 'valor_matricula_smmlv', label: 'Valor matrícula semestral (SMMLV)', type: 'numero', required: true },
       { name: 'ingresos_proyectados', label: 'Ingresos/gastos proyectados (COP)', type: 'dinero', required: true },
     ],
   },
@@ -84,6 +90,7 @@ const RECURSOS = [
     // Nadie la edita: se calcula de los cursos asignados a los docentes (reflejo.js); las filas
     // guardadas son el histórico del libro para promociones sin cursos registrados.
     rolesEscritura: [],
+    calculadaDesde: '«Asignación docente»',
     nota: 'Se calcula sola con los cursos que Coordinación registra a cada docente (Gestión académica › Usuarios › Cursos). '
       + 'Los semestres sin cursos registrados muestran el histórico del libro «Estadísticas MaIE».',
     campos: [
@@ -157,10 +164,10 @@ const RECURSOS = [
       { name: 'ingresos', label: 'Ingresos', type: 'dinero', required: true },
       { name: 'gastos_comprometidos', label: 'Gastos (comprometido)', type: 'dinero', required: true },
       { name: 'saldo_certificado', label: 'Saldo certificado Oficina de Presupuesto', type: 'dinero' },
-      { name: 'transferencia_central', label: 'Transferencias Central', type: 'dinero' },
-      { name: 'transferencia_viis', label: 'Transferencias VIIS', type: 'dinero' },
-      { name: 'fondo_investigaciones', label: 'Fondo de Investigaciones', type: 'dinero' },
-      { name: 'unidad_academica', label: 'Unidad Académica', type: 'dinero' },
+      { name: 'transferencia_central', label: 'Transferencias Central', type: 'dinero', ayuda: AYUDA_DISTRIBUCION },
+      { name: 'transferencia_viis', label: 'Transferencias VIIS', type: 'dinero', ayuda: AYUDA_DISTRIBUCION },
+      { name: 'fondo_investigaciones', label: 'Fondo de Investigaciones', type: 'dinero', ayuda: AYUDA_DISTRIBUCION },
+      { name: 'unidad_academica', label: 'Unidad Académica', type: 'dinero', ayuda: AYUDA_DISTRIBUCION },
       { name: 'observaciones', label: 'Observaciones', type: 'texto', multilinea: true },
     ],
   },
@@ -170,6 +177,7 @@ const RECURSOS = [
     hoja: 'Estudiantes Pregrado',
     requisito: 'RF-ADM-01',
     tabla: 'pregrado_periodo',
+    calculadaDesde: 'la matrícula académica y financiera de pregrado (Gestión académica)',
     categoria: 'financiero',
     llave: ['id_cohorte', 'periodo'],
     unirCohorte: true,
@@ -212,6 +220,7 @@ const RECURSOS = [
     ordenarPor: 't.periodo',
     // Los periodos con contratos en «Contratos OPS» calculan estas columnas (reflejo.js).
     reflejados: ['n_ops', 'valor'],
+    calculadaDesde: '«Contratos OPS»',
     nota: 'Los periodos con contratos registrados en «Contratos OPS» se calculan de ahí; los demás conservan el histórico del libro.',
     rolesLectura: SOLO_COORD,
     rolesEscritura: SOLO_COORD,
@@ -258,6 +267,7 @@ const RECURSOS = [
     unirCohorte: true,
     ordenarPor: ORDEN_COHORTE,
     reflejados: ['becas_100', 'becas_hora_catedra', 'becas_sintraunicol'],
+    calculadaDesde: '«Beneficios por estudiante»',
     // Si la promoción registra beneficios por semestre, asistentes y ayudantes también se calculan (reflejo.js),
     // así que el PUT también puede omitirlos para conservar su histórico.
     omitibles: ['becas_100', 'becas_hora_catedra', 'becas_sintraunicol', 'asistentes_investigacion', 'ayudantes_docencia'],
@@ -285,6 +295,7 @@ const RECURSOS = [
     rolesLectura: ACADEMICO,
     rolesEscritura: SOLO_COORD,
     reflejados: ['articulos', 'ponencias', 'software', 'prototipos', 'tesis', 'detalles'],
+    calculadaDesde: '«Productos de investigación»',
     campos: [
       cohorte,
       { name: 'articulos', label: 'Artículos', type: 'entero', required: true },
@@ -306,6 +317,7 @@ const RECURSOS = [
     categoria: 'academico',
     llave: ['id_producto'],
     conflicto: ['id_cohorte', 'tipo', 'cita'],
+    enPlantilla: false,
     unirCohorte: true,
     ordenarPor: `${ORDEN_COHORTE}, t.tipo, t.anio, t.cita`,
     rolesLectura: ACADEMICO,
@@ -330,6 +342,7 @@ const RECURSOS = [
     unirCohorte: true,
     ordenarPor: ORDEN_COHORTE,
     reflejados: ['nacionales', 'internacionales'],
+    calculadaDesde: '«Pasantías detalladas»',
     rolesLectura: ACADEMICO,
     rolesEscritura: SOLO_COORD,
     campos: [
@@ -356,7 +369,8 @@ const RECURSOS = [
     campos: [
       cohorte,
       { name: 'tipo', label: 'Ámbito', type: 'enum', options: ['Nacional', 'Internacional'], required: true },
-      { name: 'estudiante', label: 'Estudiante', type: 'texto', required: true },
+      // En la plantilla: nombre de un estudiante registrado en la promoción (lista desplegable, 2026-12-09).
+      { name: 'estudiante', label: 'Estudiante', type: 'texto', required: true, lista: 'estudiante' },
       { name: 'institucion', label: 'Institución o entidad', type: 'texto', required: true },
       { name: 'fecha_inicio', label: 'Fecha de inicio', type: 'fecha', required: true },
       { name: 'fecha_fin', label: 'Fecha de finalización', type: 'fecha' },

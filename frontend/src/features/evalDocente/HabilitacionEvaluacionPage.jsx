@@ -26,7 +26,7 @@ function Estado({ p }) {
 
 function Configurar({ periodo, onClose, onGuardado }) {
   const [datos, setDatos] = useState({
-    habilitada: periodo.habilitada, incluye_pregrado: periodo.incluye_pregrado, excluir_extremas: periodo.excluir_extremas,
+    habilitada: periodo.habilitada, incluye_pregrado: periodo.incluye_pregrado,
     fecha_apertura: periodo.fecha_apertura?.slice(0, 10) ?? '', fecha_cierre: periodo.fecha_cierre?.slice(0, 10) ?? '',
   })
   const [error, setError] = useState(null)
@@ -80,8 +80,6 @@ function Configurar({ periodo, onClose, onGuardado }) {
         <p className="m-0 text-body-sm text-on-surface-variant">
           Cronograma de evaluación (Art. 10: al menos dos semanas antes de terminar el semestre). La recepción de respuestas solo opera entre las fechas definidas.
         </p>
-        <Casilla campo="excluir_extremas" titulo="Excluir respuestas extremas (Parágrafo 2 del Art. 12)"
-          ayuda="En las promociones de más de 10 estudiantes, se descartan las respuestas que califican al docente con todo MA o todo MI. El informe dice cuántas se excluyeron." />
         <ErrorApi error={error} />
         <div className="flex justify-end gap-2">
           <button type="button" className="btn btn-secundario" onClick={onClose}>Cancelar</button>
@@ -140,7 +138,7 @@ export default function HabilitacionEvaluacionPage() {
                   <tr key={p.periodo}>
                     <td className="font-semibold text-primary">{p.periodo}</td>
                     <td><Estado p={p} /></td>
-                    <td>{p.incluye_pregrado ? 'Posgrado y pregrado' : 'Solo posgrado'}{p.excluir_extremas ? <span className="block text-on-surface-variant">Excluye extremas</span> : null}</td>
+                    <td>{p.incluye_pregrado ? 'Posgrado y pregrado' : 'Solo posgrado'}</td>
                     <td className="texto-suave">{p.fecha_apertura ? `${p.fecha_apertura.slice(0, 10)} → ${p.fecha_cierre?.slice(0, 10) ?? '…'}` : 'Sin fechas'}</td>
                     <td className="num">{p.avance.docentes}</td>
                     <td className="num" title="Respuestas recibidas / esperadas (una por estudiante y docente)">{fraccion(p.avance.ee.posgrado.recibidas, p.avance.ee.posgrado.esperadas)}</td>

@@ -17,8 +17,8 @@ const datos = {
     cohorte(6, 'VI', { inscritos: 6, matriculados: 6, aprobados_sem1: 6, aprobados_sem2: null, aprobados_sem3: null, egresados: null, graduados: 0 }),
   ],
   'punto-equilibrio': [
-    cohorte(1, 'I', { estudiantes_equilibrio: 10, valor_matricula_smmlv: 7, ingresos_proyectados: 241429787 }),
-    cohorte(2, 'II', { estudiantes_equilibrio: 10, valor_matricula_smmlv: 6, ingresos_proyectados: 226222609 }),
+    cohorte(1, 'I', { estudiantes_equilibrio: 10, ingresos_proyectados: 241429787 }),
+    cohorte(2, 'II', { estudiantes_equilibrio: 10, ingresos_proyectados: 226222609 }),
   ],
   'cohorte-semestres': [
     cohorte(1, 'I', { semestre: 1, n_cursos: 3, docentes_udenar: 2, docentes_externos: 3 }),
@@ -103,7 +103,7 @@ describe('Estadísticas administrativas (RF-ADM-05)', () => {
   });
 
   it('compara lo recaudado con lo proyectado y concilia con el saldo certificado', () => {
-    const equilibrio = [cohorte(3, 'III', { estudiantes_equilibrio: 10, valor_matricula_smmlv: 6, ingresos_proyectados: 235294160 })];
+    const equilibrio = [cohorte(3, 'III', { estudiantes_equilibrio: 10, ingresos_proyectados: 235294160 })];
     const filas = [{ ...datos.presupuesto[0], saldo_certificado: 93000000 }, datos.presupuesto[1]];
     const p = presupuesto(filas, {}, equilibrio);
     const III = p.filas.find((f) => f.cohorte === 'III');

@@ -40,4 +40,15 @@ export const descargar = async (url, params) => {
   URL.revokeObjectURL(enlace.href)
 }
 
+// Descarga el archivo que devuelve un POST (p. ej. un informe PDF armado con el contenido de la pantalla).
+export const descargarPost = async (url, datos) => {
+  const res = await client.post(url, datos, { responseType: 'blob' })
+  const nombre = res.headers['content-disposition']?.match(/filename="([^"]+)"/)?.[1] ?? 'descarga'
+  const enlace = document.createElement('a')
+  enlace.href = URL.createObjectURL(res.data)
+  enlace.download = nombre
+  enlace.click()
+  URL.revokeObjectURL(enlace.href)
+}
+
 export default client

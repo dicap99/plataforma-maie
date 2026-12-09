@@ -61,10 +61,11 @@ const cargarModulo3 = async (cliente, m3, { usuarios, cohortes, cursos, hash }) 
   );
   const pre = new Map((await cliente.query('SELECT id_usuario, email FROM usuarios WHERE email = ANY($1::varchar[])', [m3.pregrado.map((p) => p.email)]))
     .rows.map((r) => [r.email, r.id_usuario]));
-  const filasPre = m3.pregrado.flatMap((p) => p.cursos.map((c) => [cursos.get(c), pre.get(p.email), p.programa]));
+  // El programa de pregrado que trae el generador ya no se guarda (2026-12-09).
+  const filasPre = m3.pregrado.flatMap((p) => p.cursos.map((c) => [cursos.get(c), pre.get(p.email)]));
   await cliente.query(
-    'INSERT INTO curso_estudiantes_pregrado (id_curso, id_estudiante, programa) SELECT * FROM unnest($1::int[], $2::uuid[], $3::varchar[])',
-    [filasPre.map((x) => x[0]), filasPre.map((x) => x[1]), filasPre.map((x) => x[2])],
+    'INSERT INTO curso_estudiantes_pregrado (id_curso, id_estudiante) SELECT * FROM unnest($1::int[], $2::uuid[])',
+    [filasPre.map((x) => x[0]), filasPre.map((x) => x[1])],
   );
   const persona = (email) => usuarios.get(email) ?? pre.get(email);
   const perfiles = new Map((await cliente.query('SELECT id_docente, id_usuario FROM docentes_perfil WHERE id_usuario IS NOT NULL')).rows.map((r) => [r.id_usuario, r.id_docente]));
@@ -219,7 +220,7 @@ const cargar = async (cliente, datos, { password = PASSWORD_POR_DEFECTO, modulo3
     await porCohorte('cohorte_pasantias', m1.pasantias, ['nacionales', 'internacionales'], ['int', 'int']);
 
     const f = m1.finanzas;
-    await porCohorte('cohorte_punto_equilibrio', f.puntoEquilibrio, ['estudiantes_equilibrio', 'valor_matricula_smmlv', 'ingresos_proyectados'], ['int', 'numeric', 'numeric']);
+    await porCohorte('cohorte_punto_equilibrio', f.puntoEquilibrio, ['estudiantes_equilibrio', 'ingresos_proyectados'], ['int', 'numeric']);
     await porCohorte('presupuesto_cohorte', f.presupuesto,
       ['fecha_corte', 'ingresos', 'gastos_comprometidos', 'saldo_certificado'], ['date', 'numeric', 'numeric', 'numeric']);
     await porCohorte('pregrado_periodo', f.pregrado, ['periodo', 'estudiantes', 'inscripciones', 'ingreso'], ['varchar', 'int', 'int', 'numeric']);

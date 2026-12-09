@@ -64,16 +64,41 @@ describe('Alertas del Panel general', () => {
     expect(d.detalle).not.toMatch(/SMMLV/);
   });
 
-  it('datos por actualizar: promoción con el registro de estudiantes incompleto en Gestión académica', () => {
+  it('datos por actualizar: registro incompleto de estudiantes y de beneficios (se muestra la hoja y se dice qué falta)', () => {
     const datos = base({
-      promociones: { filas: [{ nombre: 'VI', periodo_fin: '2027-A', egresados: null, graduados: 0, registro_parcial: { registrados: 3, en_hoja: 6 } }] },
+      promociones: { filas: [{ nombre: 'VI', periodo_fin: '2027-A', egresados: 6, graduados: 4, incompletas: [
+        { columna: 'matriculados', registrados: 3, en_hoja: 6 }, { columna: 'graduados', registrados: 0, en_hoja: 4 }] }] },
+      beneficios: { filas: [{ cohorte: 'I', incompletas: [{ columna: 'asistentes_investigacion', registrados: 0, en_hoja: 4 }] }] },
     });
-    expect(tipo(calcular(datos, [], HOY), 'datos').detalle).toMatch(/Promoción VI: 3 estudiantes matriculados registrados en Gestión académica de 6/);
+    const d = tipo(calcular(datos, [], HOY), 'datos').detalle;
+    expect(d).toMatch(/Promoción VI: registro de estudiantes incompleto \(matriculados 3 de 6, graduados \(faltan sus tesis con los estudiantes\) 0 de 4\)/);
+    expect(d).toMatch(/Promoción I: beneficios por estudiante incompletos \(asistentes de investigación 0 de 4\)/);
     expect(tipo(calcular(base(), [], HOY), 'datos')).toBeUndefined();
   });
 
   it('ordenadas de la más grave a la menos grave', () => {
     const niveles = calcular(base({ presupuesto: { fecha_corte: null } }), [], HOY).map((a) => a.nivel);
     expect(niveles).toEqual([...niveles].sort((a, b) => ['critico', 'atencion', 'info'].indexOf(a) - ['critico', 'atencion', 'info'].indexOf(b)));
+  });
+});
+
+describe('Docentes de Datos del programa (2026-12-09)', () => {
+  const perfiles = [
+    { nombre_completo: 'ANA PÉREZ', id_usuario: 'u1', afiliacion: 'UDENAR', formacion_profesional: 'Ing.', campo_formacion: 'Control', departamento: 'Electrónica' },
+    { nombre_completo: 'LUIS GÓMEZ', id_usuario: null, afiliacion: 'EXTERNO', formacion_profesional: 'Ing.', campo_formacion: 'Redes', universidad: '' },
+    { nombre_completo: 'EVA RUIZ', id_usuario: 'u3', afiliacion: 'UDENAR', formacion_profesional: null, campo_formacion: 'Señales', departamento: 'Física' },
+  ];
+
+  it('avisa los perfiles sin cuenta y los incompletos, con su enlace', () => {
+    const a = calcular(base(), [], HOY, [], perfiles).filter((x) => x.tipo === 'docentes');
+    expect(a).toHaveLength(2);
+    expect(a[0]).toMatchObject({ titulo: '1 docente sin cuenta', enlace: { a: 'gestion?pestana=usuarios&vista=docentes' } });
+    expect(a[0].detalle).toMatch(/LUIS GÓMEZ/);
+    expect(a[1]).toMatchObject({ titulo: '2 perfiles docentes incompletos', enlace: { a: 'gestion?pestana=datos&hoja=docentes' } });
+    expect(a[1].detalle).toBe('LUIS GÓMEZ: falta universidad. EVA RUIZ: falta formación profesional.');
+  });
+
+  it('sin perfiles pendientes no hay alerta', () => {
+    expect(calcular(base(), [], HOY, [], [perfiles[0]]).some((x) => x.tipo === 'docentes')).toBe(false);
   });
 });

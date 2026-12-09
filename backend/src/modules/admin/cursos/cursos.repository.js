@@ -77,7 +77,7 @@ const estudiantes = async (id) =>
 
 const estudiantesPregrado = async (id) =>
   (await db.query(
-    `SELECT u.id_usuario AS id_estudiante, u.identificacion, u.nombres, u.apellidos, u.email, cp.programa, cp.estado
+    `SELECT u.id_usuario AS id_estudiante, u.identificacion, u.nombres, u.apellidos, u.email, cp.estado
      FROM curso_estudiantes_pregrado cp
      JOIN usuarios u ON u.id_usuario = cp.id_estudiante
      WHERE cp.id_curso = $1

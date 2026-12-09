@@ -195,7 +195,6 @@ const excel = async ({ config, consolidado: c, historico, poblacion }) => {
     `Categorías: ${CATEGORIAS.map((x) => `${x.nombre} (${x.sigla}) ${x.rango}`).join('; ')}. Límites sin redondeo previo.`,
     'IDST-D (Art. 12, Parágrafo 1): calificaciones GF o F obtenidas en cada variable / total de calificaciones del docente. La característica 0 (autoevaluación del estudiante) no cuenta para el docente.',
     'IDSC-Prom e IDSC-Prog (Parágrafo 1): docentes con GF o F en cada característica / total de docentes. Resumen estadístico: promedio, desviación, mejor y peor %IP de los docentes.',
-    `Respuestas extremas excluidas (Parágrafo 2, promociones de más de 10 estudiantes): ${config.excluir_extremas ? `sí (${c.programa.excluidas})` : 'no'}.`,
     'EE, EC y AE se presentan por separado: el Acuerdo 058 no define pesos para combinarlas.',
   ].forEach((t) => nota.addRow([t]));
   nota.getColumn(1).width = 140;
@@ -328,7 +327,7 @@ const tablaResumen = (doc, grupo) => {
 const pdfConsolidado = async ({ config, consolidado: c, historico, poblacion }) => {
   const buffer = await generarPdf((doc) => {
     titulo(doc, `Informe de evaluación docente ${config.periodo}`,
-      `Maestría en Ingeniería Electrónica · Acuerdo 058 de 2022 · Población: ${ETIQUETA_POBLACION[poblacion]} · ${c.programa.docentes} docentes evaluados · ${c.programa.respuestas_ee} respuestas de estudiantes${config.excluir_extremas ? ` (${c.programa.excluidas} extremas excluidas, Parágrafo 2)` : ''} · Generado el ${fecha()}`);
+      `Maestría en Ingeniería Electrónica · Acuerdo 058 de 2022 · Población: ${ETIQUETA_POBLACION[poblacion]} · ${c.programa.docentes} docentes evaluados · ${c.programa.respuestas_ee} respuestas de estudiantes · Generado el ${fecha()}`);
     doc.fontSize(8).fillColor('#474650').text(NOTA_METODOS).fillColor('black');
 
     subtitulo(doc, 'Resultados consolidados del programa (IDSC-Prog)');

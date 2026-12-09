@@ -7,9 +7,10 @@ export default function TarjetaKpi({ etiqueta, valor, icono, destacado = false, 
     <div className="flex flex-col justify-between rounded-xl bg-surface-container-lowest p-space-md shadow-sm transition-shadow hover:shadow-md">
       <div className="flex items-start justify-between gap-space-sm">
         <div className="min-w-0">
-          <span className="text-label-sm font-semibold uppercase text-on-surface-variant">{etiqueta}</span>
+          <span className="text-label-sm font-semibold uppercase text-on-surface-variant" data-kpi-etiqueta>{etiqueta}</span>
           <div
             className={`mt-1 font-display text-headline-xl ${destacado ? 'text-secondary' : 'text-primary'}`}
+            data-kpi-valor
           >
             {valor}
           </div>

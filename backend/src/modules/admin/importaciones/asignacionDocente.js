@@ -18,7 +18,8 @@ const ASIGNACION = {
     { name: 'id_cohorte', label: 'Promoción', type: 'cohorte', required: true },
     { name: 'semestre', label: 'Semestre de la promoción', type: 'semestre', required: true },
     { name: 'docente', label: 'Docente', type: 'docente', required: true },
-    { name: 'componente', label: 'Componente', type: 'enum', options: [] },
+    // Lo fija el curso: no va en la plantilla vacía; en la exportación es informativo y al importar solo se contrasta.
+    { name: 'componente', label: 'Componente', type: 'enum', options: [], noEditable: true },
     { name: 'curso', label: 'Curso (código o nombre de la clase)', type: 'texto', required: true },
   ],
 };

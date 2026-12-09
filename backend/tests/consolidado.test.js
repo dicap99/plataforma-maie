@@ -105,27 +105,21 @@ conExcel('Consolidado 2024-A reconstruido desde el Excel de Coordinación (solo 
   });
 });
 
-describe('Parágrafo 2 en el consolidado: depende del tamaño de la promoción', () => {
+describe('Respuestas extremas: todas cuentan (sin exclusión del Parágrafo 2)', () => {
   const pq = [
     { id_pregunta: 1, tipo_formulario: 'EE', caracteristica: 1, nombre_caracteristica: 'C1', codigo: '1.1', orden: 1 },
     { id_pregunta: 2, tipo_formulario: 'EE', caracteristica: 1, nombre_caracteristica: 'C1', codigo: '1.2', orden: 2 },
   ];
   const us = [{ id_docente: 'd', docente: 'D', id_cohorte: 7, cohorte: 'VII', cohorte_inicio: '2026-A' }];
   const rs = [
-    ...Array(2).fill({ items: { 1: 'MA', 2: 'MA' } }), ...Array(4).fill({ items: { 1: 'A', 2: 'I' } }),
+    ...Array(12).fill({ items: { 1: 'MA', 2: 'MA' } }), ...Array(4).fill({ items: { 1: 'A', 2: 'I' } }),
   ].map((x) => ({ ...x, tipo_formulario: 'EE', id_docente: 'd', id_cohorte: 7, poblacion: 'posgrado' }));
-  const config = { excluir_extremas: true };
 
-  it('promoción de 12 estudiantes (6 responden): se excluyen las 2 extremas en todos los niveles', () => {
-    const c = consolidar({ preguntas: pq, unidades: us, respuestas: rs, config, estudiantesPromocion: { 7: 12 } });
-    expect(c.unidades[0].ee).toMatchObject({ respuestas: 4, excluidas: 2 });
-    expect(c.unidades[0].estudiantes_promocion).toBe(12);
-    expect(c.programa.excluidas).toBe(2);
-    expect(c.programa.caracteristicas[0].promedio).toBe(50); // solo A e I
-  });
-
-  it('promoción de 8 estudiantes: no se excluye nada', () => {
-    const c = consolidar({ preguntas: pq, unidades: us, respuestas: rs, config, estudiantesPromocion: { 7: 8 } });
-    expect(c.unidades[0].ee).toMatchObject({ respuestas: 6, excluidas: 0 });
+  it('las respuestas «todo MA» entran en el cálculo aunque sean más de 10', () => {
+    const c = consolidar({ preguntas: pq, unidades: us, respuestas: rs });
+    expect(c.unidades[0].ee.respuestas).toBe(16);
+    expect(c.unidades[0].ee).not.toHaveProperty('excluidas');
+    expect(c.programa).not.toHaveProperty('excluidas');
+    expect(c.configuracion).toEqual({ poblacion: 'todas' });
   });
 });

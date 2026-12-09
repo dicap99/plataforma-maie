@@ -122,16 +122,25 @@ const cortePresupuestal = (fechaCorte, hoy) => {
   };
 };
 
-// Datos por actualizar: promociones que ya terminaron sin egresados registrados, promociones con el
-// registro de estudiantes incompleto en Gestión académica. (El SMMLV es de decreto y ya no se registra aquí.)
-const datosPorActualizar = (cohortes, parametros, hoy) => {
+// Datos por actualizar: promociones que ya terminaron sin egresados registrados y registros incompletos en
+// Gestión académica (columnas que dan menos que la hoja: se muestra la cifra de la hoja y se avisa qué falta).
+// (El SMMLV es de decreto y ya no se registra aquí.)
+const FALTA = {
+  inscritos: 'inscritos', matriculados: 'matriculados', egresados: 'egresados',
+  graduados: 'graduados (faltan sus tesis con los estudiantes)',
+  becas_100: 'becas 100 %', becas_hora_catedra: 'becas hora cátedra', becas_sintraunicol: 'becas SINTRAUNICOL',
+  asistentes_investigacion: 'asistentes de investigación', ayudantes_docencia: 'ayudantes de docencia',
+};
+const detalleIncompletas = (f) => f.incompletas
+  .map((x) => `${FALTA[x.columna] ?? x.columna} ${x.registrados} de ${x.en_hoja}`).join(', ');
+
+const datosPorActualizar = (cohortes, parametros, hoy, beneficios = []) => {
   const actual = periodoDe(hoy);
   const sinCerrar = cohortes.filter((c) => c.egresados === null && c.periodo_fin && c.periodo_fin < actual);
-  // Registro incompleto en Gestión académica: las cifras de la promoción salen de menos estudiantes que la hoja.
-  const parciales = cohortes.filter((c) => c.registro_parcial);
   const pendientes = [
     ...sinCerrar.map((c) => `Promoción ${c.nombre ?? c.cohorte}: terminó en ${c.periodo_fin} y no tiene egresados registrados.`),
-    ...parciales.map((c) => `Promoción ${c.nombre ?? c.cohorte}: ${plural(c.registro_parcial.registrados, 'estudiante matriculado registrado', 'estudiantes matriculados registrados')} en Gestión académica de ${c.registro_parcial.en_hoja} en la hoja; sus cifras se calculan con el registro incompleto.`),
+    ...cohortes.filter((c) => c.incompletas?.length).map((c) => `Promoción ${c.nombre ?? c.cohorte}: registro de estudiantes incompleto (${detalleIncompletas(c)}); se muestran las cifras de la hoja.`),
+    ...beneficios.filter((b) => b.incompletas?.length).map((b) => `Promoción ${b.cohorte}: beneficios por estudiante incompletos (${detalleIncompletas(b)}); se muestran las cifras de la hoja.`),
   ];
   if (pendientes.length === 0) return null;
   return {
@@ -140,6 +149,45 @@ const datosPorActualizar = (cohortes, parametros, hoy) => {
     titulo: 'Datos del programa por actualizar',
     detalle: pendientes.join(' '),
     enlace: { a: 'gestion', texto: 'Actualizar datos' },
+  };
+};
+
+// Docentes de Datos del programa (decisión del usuario, 2026-12-09): cada perfil cargado debe tener su cuenta
+// (se registra desde su renglón «por registrar» en Usuarios › Docentes) y su información completa. `perfiles` =
+// filas de docentes_perfil (con id_usuario).
+const nombresDe = (lista) => lista.map((d) => d.nombre_completo).join(', ');
+const FALTANTES_PERFIL = [
+  { campo: 'formacion_profesional', etiqueta: 'formación profesional' },
+  { campo: 'campo_formacion', etiqueta: 'campo de formación' },
+  { campo: 'departamento', etiqueta: 'departamento o unidad', aplica: (d) => d.afiliacion === 'UDENAR' },
+  { campo: 'universidad', etiqueta: 'universidad', aplica: (d) => d.afiliacion === 'EXTERNO' },
+];
+const faltantesDe = (d) => FALTANTES_PERFIL
+  .filter((f) => (!f.aplica || f.aplica(d)) && !String(d[f.campo] ?? '').trim())
+  .map((f) => f.etiqueta);
+
+const docentesSinCuenta = (perfiles = []) => {
+  const sinCuenta = perfiles.filter((d) => !d.id_usuario);
+  if (sinCuenta.length === 0) return null;
+  return {
+    nivel: 'atencion',
+    tipo: 'docentes',
+    titulo: `${plural(sinCuenta.length, 'docente sin cuenta', 'docentes sin cuenta')}`,
+    detalle: `Están en Datos del programa → Docentes pero no tienen cuenta en la plataforma: ${nombresDe(sinCuenta)}. `
+      + 'Regístrela desde su renglón «por registrar» en Usuarios › Docentes.',
+    enlace: { a: 'gestion?pestana=usuarios&vista=docentes', texto: 'Registrar cuentas' },
+  };
+};
+
+const perfilesIncompletos = (perfiles = []) => {
+  const incompletos = perfiles.map((d) => ({ d, faltan: faltantesDe(d) })).filter((x) => x.faltan.length);
+  if (incompletos.length === 0) return null;
+  return {
+    nivel: 'atencion',
+    tipo: 'docentes',
+    titulo: `${plural(incompletos.length, 'perfil docente incompleto', 'perfiles docentes incompletos')}`,
+    detalle: incompletos.map(({ d, faltan }) => `${d.nombre_completo}: falta ${faltan.join(', ')}.`).join(' '),
+    enlace: { a: 'gestion?pestana=datos&hoja=docentes', texto: 'Completar perfiles' },
   };
 };
 
@@ -169,7 +217,7 @@ const calificacionRubricas = (resumen = []) => {
   };
 };
 
-const calcular = (estadisticas, periodosEvaluacion = [], hoy = new Date(), calificacion = []) => {
+const calcular = (estadisticas, periodosEvaluacion = [], hoy = new Date(), calificacion = [], perfilesDocentes = []) => {
   const { promociones, presupuesto, parametros } = estadisticas;
   const plazo = Number(parametros.plazo_sustentacion_anios) || PLAZO_SUSTENTACION_ANIOS;
   return [
@@ -177,10 +225,12 @@ const calcular = (estadisticas, periodosEvaluacion = [], hoy = new Date(), calif
     calificacionRubricas(calificacion),
     plazosTitulacion(promociones.filas, plazo, hoy),
     cortePresupuestal(presupuesto.fecha_corte, hoy),
-    datosPorActualizar(promociones.filas, parametros, hoy),
+    datosPorActualizar(promociones.filas, parametros, hoy, estadisticas.beneficios?.filas),
+    docentesSinCuenta(perfilesDocentes),
+    perfilesIncompletos(perfilesDocentes),
   ]
     .filter(Boolean)
     .sort((a, b) => NIVELES.indexOf(a.nivel) - NIVELES.indexOf(b.nivel));
 };
 
-module.exports = { calcular, finDePeriodo, periodoDe };
+module.exports = { calcular, finDePeriodo, periodoDe, docentesSinCuenta, perfilesIncompletos };

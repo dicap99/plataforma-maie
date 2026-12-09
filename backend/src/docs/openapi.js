@@ -351,20 +351,21 @@ const construir = () => {
       },
       '/admin/importaciones': {
         post: {
-          tags: ['Módulo 1 · General'], summary: 'Importar Excel, CSV o informe PDF de gastos',
+          tags: ['Módulo 1 · General'], summary: 'Importar Excel o informe PDF de gastos',
           description:
-            'Acepta el libro histórico «Estadísticas MaIE», la plantilla oficial (.xlsx), un CSV de una hoja o el informe PDF ' +
+            'Acepta el libro histórico «Estadísticas MaIE», la plantilla oficial (.xlsx) o el informe PDF ' +
             '«Presupuesto de Gastos - Recursos Administrados» (PSP-GEF-FR-03) de una promoción. El PDF actualiza el corte del mes en ' +
             '«Presupuesto»: ingresos = apropiación definitiva, gastos = comprometido, saldo certificado = Por_CDP; `informe.cambios` ' +
             'compara los valores anteriores con los nuevos. ' +
-            'La hoja «Asignación docente» de la plantilla (promoción, semestre de la promoción, docente, componente, curso) crea ' +
+            'La hoja «Asignación docente» de la plantilla (promoción, semestre de la promoción, docente, curso) crea ' +
             'o reutiliza la oferta de la clase en ese semestre y le asigna el docente; «Beneficios por estudiante» (promoción, ' +
-            'identificación, semestre, beneficio) reemplaza los beneficios por semestre de cada estudiante que aparece. ' +
+            'estudiante, semestre, beneficio) reemplaza los beneficios por semestre de cada estudiante que aparece; «Productos de ' +
+            'investigación» vincula a sus estudiantes (columnas «Estudiante 1…», una tesis los gradúa). Los estudiantes se nombran ' +
+            '«Apellidos Nombres», como en la hoja «Estudiantes (referencia)», y deben estar registrados en la promoción de la fila. ' +
             'Todo o nada: si alguna fila tiene errores no se guarda nada y se devuelven en `error.details.errores` (hoja, fila, mensaje). ' +
             roles(['coordinador']),
           parameters: [
             { name: 'simular', in: 'query', schema: { type: 'boolean' }, description: 'Valida y resume sin guardar' },
-            { name: 'recurso', in: 'query', schema: { type: 'string', enum: RECURSOS.filter((r) => r.id !== 'parametros').map((r) => r.id) }, description: 'Hoja destino (solo CSV)' },
           ],
           requestBody: {
             required: true,
@@ -521,7 +522,7 @@ const construir = () => {
         ResultadoImportacion: {
           type: 'object',
           properties: {
-            formato: { type: 'string', enum: ['estadisticas', 'plantilla', 'csv', 'gastos-pdf'] },
+            formato: { type: 'string', enum: ['estadisticas', 'plantilla', 'gastos-pdf'] },
             simulacion: { type: 'boolean' },
             resumen: {
               type: 'array',

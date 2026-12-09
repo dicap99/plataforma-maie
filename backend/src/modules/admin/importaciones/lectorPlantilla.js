@@ -1,12 +1,12 @@
 // Lector de la plantilla oficial de importación (RF-ADM-02), generada por GET /admin/plantillas.
 // Una hoja por recurso con el nombre de recurso.hoja; fila 1 = etiquetas de los campos; datos desde la fila 2.
-// También acepta un CSV de un único recurso con la misma fila de encabezados.
-const { parse } = require('csv-parse/sync');
 const { valorCelda, buscarHoja, normalizar, FORMULA_SIN_VALOR } = require('./excel.util');
 
-const HOJA_INSTRUCCIONES = 'Instrucciones';
+// La plantilla ya no trae hoja de instrucciones (decisión del usuario, 2026-12-09): se reconoce por sus hojas
+// propias, que el libro histórico «Estadísticas MaIE» no tiene. «Instrucciones» se acepta en plantillas anteriores.
+const HOJAS_PROPIAS = ['Asignación docente', 'Beneficios por estudiante', 'Instrucciones'];
 
-const esPlantilla = (libro) => Boolean(buscarHoja(libro, HOJA_INSTRUCCIONES));
+const esPlantilla = (libro) => HOJAS_PROPIAS.some((h) => buscarHoja(libro, h));
 
 // Asocia cada campo del recurso a la columna cuyo encabezado coincide con su etiqueta (o su nombre técnico).
 const mapearEncabezados = (encabezados, recurso) => {
@@ -16,7 +16,8 @@ const mapearEncabezados = (encabezados, recurso) => {
   const faltantes = [];
   for (const campo of recurso.campos) {
     const i = indice.get(normalizar(campo.label)) ?? indice.get(normalizar(campo.name));
-    if (i === undefined) faltantes.push(campo.label);
+    // Las columnas `noEditable` (p. ej. Graduados) no van en la plantilla vacía: su ausencia no se avisa.
+    if (i === undefined) { if (!campo.noEditable && !campo.opcionalEnArchivo) faltantes.push(campo.label); }
     else mapa[campo.name] = i;
   }
   return { mapa, faltantes };
@@ -47,7 +48,8 @@ const leerPlantilla = (libro, recursos) => {
   for (const recurso of recursos) {
     const hoja = buscarHoja(libro, recurso.hoja);
     if (!hoja) {
-      hojasFaltantes.push(recurso.hoja);
+      // Las hojas calculadas de otra no van en la plantilla vacía: su ausencia no se avisa.
+      if (!recurso.calculadaDesde) hojasFaltantes.push(recurso.hoja);
       continue;
     }
     const leer = (celda) => {
@@ -75,17 +77,5 @@ const leerPlantilla = (libro, recursos) => {
   return { datos, parametros: [], advertencias, hojasFaltantes };
 };
 
-// CSV de un único recurso (separador , o ; detectado automáticamente).
-const leerCsv = (buffer, recurso) => {
-  const texto = buffer.toString('utf8').replace(/^﻿/, '');
-  const separador = (texto.split('\n')[0].match(/;/g) || []).length > (texto.split('\n')[0].match(/,/g) || []).length ? ';' : ',';
-  const [encabezados = [], ...filas] = parse(texto, { delimiter: separador, relax_column_count: true, skip_empty_lines: true });
-  const { mapa, faltantes } = mapearEncabezados(encabezados, recurso);
-  const advertencias = faltantes.length
-    ? [{ hoja: 'CSV', fila: 1, mensaje: `Columnas no encontradas: ${faltantes.join(', ')}` }]
-    : [];
-  const datos = { [recurso.id]: aFilas(filas, mapa, recurso, 2).map((f) => ({ ...f, hoja: 'CSV' })) };
-  return { datos, parametros: [], advertencias, hojasFaltantes: [] };
-};
 
-module.exports = { HOJA_INSTRUCCIONES, esPlantilla, leerPlantilla, leerCsv };
+module.exports = { esPlantilla, leerPlantilla };

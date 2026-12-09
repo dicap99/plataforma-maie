@@ -12,7 +12,7 @@ despliegue (ver «Despliegue en producción»).
 | Módulo | Estado |
 |---|---|
 | Autenticación, usuarios y RBAC | ✅ Ingreso con identificación; coordinación, docente y estudiante (posgrado o pregrado); contraseñas temporales generadas por la plataforma y cambio obligatorio en «Mi cuenta» |
-| 1. Procesos Administrativos (RF-ADM-01 a 06) | ✅ Panel general con alertas; *Información académica* y *Presupuesto y finanzas* (gráficas y datos de consulta); *Gestión académica* como único lugar de edición: usuarios, materias, oferta por semestre y hojas del libro «Estadísticas MaIE»; importación del libro, plantilla, CSV y PDF de gastos (PSP-GEF-FR-03) |
+| 1. Procesos Administrativos (RF-ADM-01 a 06) | ✅ Panel general con alertas; *Información académica* y *Presupuesto y finanzas* (gráficas y datos de consulta); *Gestión académica* como único lugar de edición: usuarios, materias, oferta por semestre y hojas del libro «Estadísticas MaIE»; importación del libro, plantilla y PDF de gastos (PSP-GEF-FR-03) |
 | 2. Resultados de Aprendizaje (RF-RA-01 a 04) | ✅ Rúbricas RA1–RA7, apertura de la calificación por semestre, planilla del docente (nota por criterio, nivel y total ponderado), consolidado con filtros combinables, análisis del programa y exportación a Excel |
 | 3. Evaluación Docente (RF-EVAL-01 a 05) | ✅ Formularios EE, EC y AE editables (Art. 8), quién evalúa a quién, habilitación por semestre (posgrado y pregrado), EE anónimo, %IP/%IN y categorías del Acuerdo (con el método del Excel de Coordinación como referencia), IDST-D, IDSC e IDST-P, resultados por docente, promoción y programa, Excel e informes PDF, consulta del docente tras la publicación |
 
@@ -21,7 +21,7 @@ despliegue (ver «Despliegue en producción»).
 | Capa | Tecnología |
 |---|---|
 | BD | PostgreSQL 16 (`database/init.sql`, `database/seed.sql`, `database/migraciones/`) |
-| API | Node.js 20 + Express 4, JWT (8 h), bcryptjs (costo 10), exceljs, csv-parse, pdfjs-dist (lectura de PDF), pdfkit (informes) |
+| API | Node.js 20 + Express 4, JWT (8 h), bcryptjs (costo 10), exceljs, pdfjs-dist (lectura de PDF), pdfkit (informes) |
 | Web | React 18 + Vite 5, React Router 6, Tailwind v4 (sin preflight, tokens Material 3 del mockup) y CSS propio, Recharts; fuentes Inter / Plus Jakarta Sans e iconos Material Symbols |
 | Docs API | OpenAPI 3 + Swagger UI (`swagger-ui-express`) |
 | Infra | Docker Compose (`db`, `backend`, `frontend`) |
@@ -88,16 +88,18 @@ Los usuarios sintéticos usan la contraseña de `SINTETICO_PASSWORD` (por defect
 | Usuarios | Información básica de cada cuenta, por rol: estudiantes de posgrado por promoción (con renglones «por registrar» hasta completar los matriculados que reporta el libro), estudiantes de pregrado (lista por semestre y materia con su plantilla de carga), docentes (externos y UDENAR) y Coordinación. La **ficha** de cada usuario es de consulta: materias por semestre (con las electivas), beneficios, producción académica; perfil y materias dictadas del docente |
 | Materias | Materias del plan con código único, ligadas a un curso del plan y a los RA que evalúa |
 | Asignación por semestre | Oferta de cada materia a una promoción en un semestre académico, con sus docentes y la matrícula |
-| Datos del programa | Hojas del libro: **Académicas** (parámetros del programa, promociones, docentes, beneficios por estudiante y semestre, investigación y movilidad: artículos, ponencias, software, prototipos, tesis y pasantías) y **Financieras** (presupuesto, punto de equilibrio, pregrado, transferencias, contrataciones OPS con el detalle de cada contrato). Exportar a Excel e importar Excel/CSV/PDF |
+| Datos del programa | Hojas del libro: **Académicas** (parámetros del programa, promociones, docentes, beneficios por estudiante y semestre, investigación y movilidad: artículos, ponencias, software, prototipos, tesis y pasantías) y **Financieras** (presupuesto, punto de equilibrio, pregrado, transferencias, contrataciones OPS con el detalle de cada contrato). Exportar a Excel e «Importar archivo» (Excel o PDF) |
 
 *Información académica* y *Presupuesto y finanzas* son de consulta: abren en «Gráficas»; la vista «Datos» es de solo
 lectura y su botón «Editar» lleva a la hoja correspondiente de Gestión académica. Las hojas que se calculan (cursos y
 docentes por semestre, totales de beneficios, de producción y de contrataciones) se derivan de los registros detallados;
 las promociones o periodos sin registros conservan el histórico del libro.
 
-Carga inicial: *Gestión académica › Datos del programa › Importar Excel/CSV* con el libro «Estadísticas MaIE» tal como lo
+Carga inicial: *Gestión académica › Datos del programa › Importar archivo* con el libro «Estadísticas MaIE» tal como lo
 maneja Coordinación. La plantilla oficial añade hojas que no están en el libro: «Asignación docente», «Beneficios por
-estudiante», «Productos de investigación» y «Contratos OPS». El informe PDF de gastos de la Oficina de Presupuesto
+estudiante», «Productos de investigación», «Pasantías detalladas» y «Contratos OPS», y la vacía omite lo que la plataforma
+calcula de ellas (cursos y docentes por semestre, beneficios, producción, pasantías, contrataciones, pregrado, graduados);
+la exportación con datos sí lo trae, con su origen. El informe PDF de gastos de la Oficina de Presupuesto
 (PSP-GEF-FR-03) se carga por la misma importación.
 
 **Resultados de aprendizaje**: Coordinación abre la calificación del semestre (*Apertura de calificación*); cada docente
@@ -106,7 +108,7 @@ programa* y la *Matriz de rúbricas*.
 
 **Evaluación docente**: Coordinación edita las preguntas (*Formularios*: un solo formulario por tipo para todos los
 semestres; una pregunta con respuestas no cambia de redacción, se desactiva y se agrega otra), habilita el semestre
-(*Habilitación y seguimiento*: cronograma, inclusión del pregrado, exclusión de respuestas extremas), diligencia su EC,
+(*Habilitación y seguimiento*: cronograma, inclusión del pregrado), diligencia su EC,
 cierra y publica. Los estudiantes diligencian el EE (anónimo) y los docentes su AE; cada docente consulta sus resultados
 cuando el semestre se publica.
 
@@ -139,7 +141,7 @@ backend/src/
     usuarios/                  # CRUD de cuentas, beneficios por semestre y ficha de detalle por rol
     admin/
       recursos/                # recursos.definicion.js: una definición por hoja del libro (tabla, llave, campos, RBAC, categoría)
-      importaciones/           # lectores del libro, de la plantilla/CSV y del PDF de gastos; importación transaccional
+      importaciones/           # lectores del libro, de la plantilla y del PDF de gastos; importación transaccional
       plantillas/              # plantilla .xlsx y exportación de datos
       reportes/                # estadisticas.js y alertas.js (funciones puras), reflejo.js (hojas calculadas)
       productos/               # estudiantes que participaron en cada producto de investigación
@@ -184,7 +186,7 @@ Documentación interactiva (Swagger UI): **http://localhost:5000/api/docs** — 
 | Hojas del libro | CRUD `/admin/{hoja}`: `cohortes`, `cohorte-semestres`, `docentes`, `beneficios`, `produccion`, `productos`, `pasantias`, `punto-equilibrio`, `presupuesto`, `pregrado`, `transferencias`, `contrataciones`, `contratos-ops`, `parametros`; `GET /admin/recursos` | Coord (Docente: lectura de las académicas) |
 | Hojas calculadas | `GET /admin/academico/reflejo`, `GET /admin/finanzas/reflejo` | Coord (Docente: académicas) |
 | Producción por estudiante | `GET/PUT /admin/productos/{id}/estudiantes` | Coord |
-| Importación y plantilla | `POST /admin/importaciones` (`?simular=true`, `?recurso=` para CSV); `GET /admin/plantillas` (`?datos=true`) | Coord |
+| Importación y plantilla | `POST /admin/importaciones` (`?simular=true`; .xlsx o .pdf); `GET /admin/plantillas` (`?datos=true`) | Coord |
 | Estadísticas | `GET /admin/reportes/estadisticas` (con `alertas`), `GET /admin/presupuesto/resumen` | Coord |
 | Materias y ofertas | CRUD `/admin/clases`; `GET /admin/cursos/catalogo`; CRUD `/admin/cursos`; `PUT /admin/cursos/{id}/docentes`, `/{id}/estudiantes`; `POST /admin/cursos/{id}/estudiantes/cohorte`; `GET/PUT /admin/cohortes/{id}/estudiantes` | Coord (Docente: sus ofertas) |
 | Perfil docente | `GET /admin/docentes/me/perfil`; `GET /admin/docentes/{id}/perfil`, `POST/DELETE /admin/docentes/{id}/cursos` | Docente (propio) / Coord |

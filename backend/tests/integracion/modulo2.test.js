@@ -210,6 +210,30 @@ describe('Reportes consolidados (RF-RA-03, RF-RA-04)', () => {
     expect(libro.getWorksheet('Detalle por criterio').rowCount - 1).toBe(datos.calificaciones.length);
   });
 
+  it('arma el informe PDF con lo que se ve en pantalla (gráficas, leyenda, tablas y filtros)', async () => {
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const contenido = {
+      titulo: 'Análisis del programa', vista: 'Resumen',
+      filtros: [{ etiqueta: 'Promoción', valor: 'Sintética I' }], kpis: [{ etiqueta: 'Satisfactorio', valor: '70 %' }],
+      bloques: [
+        { tipo: 'grafica', titulo: 'Histograma', imagen: png, ancho: 600, alto: 300, leyenda: [{ nombre: 'Alto', color: '#1e7b34' }],
+          tabla: { columnas: ['Nivel', 'Estudiantes'], filas: Array.from({ length: 120 }, (_, i) => [`Fila ${i}`, String(i)]) } },
+        { tipo: 'grafica', titulo: 'Sin datos', mensaje: 'No hay rúbricas completas con estos filtros.' },
+        { tipo: 'seccion', titulo: 'Desempeño por criterio', tablas: [{ columnas: ['Criterio', 'Promedio'], filas: [['C1', '3,80']] }] },
+      ],
+    };
+    const res = await request(app).post(`${API}/ra/reportes/informe.pdf`).set('Authorization', `Bearer ${await login(COORD.email, COORD.password)}`)
+      .send(contenido).buffer(true).parse((r, cb) => { const b = []; r.on('data', (c) => b.push(c)); r.on('end', () => cb(null, Buffer.concat(b))); });
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/application\/pdf/);
+    expect(res.headers['content-disposition']).toMatch(/Informe_RA_MaIE_/);
+    expect(res.body.subarray(0, 4).toString()).toBe('%PDF');
+    expect((res.body.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length).toBeGreaterThan(1); // la tabla larga sigue en otra página
+
+    expect((await coord.post('/ra/reportes/informe.pdf', { ...contenido, bloques: [{ tipo: 'grafica', titulo: 'X', imagen: 'data:image/svg+xml;base64,PHN2Zz4=' }] })).status).toBe(400);
+    expect((await coord.post('/ra/reportes/informe.pdf', { ...contenido, bloques: [{ tipo: 'otro' }] })).status).toBe(400);
+  });
+
   it('el análisis del programa reproduce el cálculo independiente (sin conclusiones automáticas)', async () => {
     const res = await coord.get('/ra/reportes/analisis');
     expect(res.status).toBe(200);

@@ -96,6 +96,23 @@ const reemplazarBeneficios = async (cliente, idUsuario, idCohorte, beneficios, b
   );
 };
 
+// Estado del estudiante en su promoción (Gestión académica › Usuarios, 2026-12-09). «Graduado» sale de la tesis
+// registrada con el estudiante (productos/graduados.js): no se elige ni se quita aquí.
+const cambiarEstadoPromocion = async (cliente, idUsuario, idCohorte, estado) => {
+  const { rows: [actual] } = await cliente.query(
+    `SELECT ce.estado, EXISTS (SELECT 1 FROM producto_estudiantes pe JOIN productos_investigacion p USING (id_producto)
+                               WHERE p.tipo = 'Tesis' AND p.id_cohorte = ce.id_cohorte AND pe.id_estudiante = ce.id_estudiante) AS con_tesis
+     FROM cohorte_estudiantes ce WHERE ce.id_cohorte = $1 AND ce.id_estudiante = $2`, [idCohorte, idUsuario]);
+  if (!actual || actual.estado === estado) return;
+  if (actual.con_tesis) {
+    throw ApiError.badRequest('El estudiante es graduado por su tesis registrada: para cambiar su estado, quítelo de la tesis en Investigación y movilidad');
+  }
+  if (estado === 'graduado') {
+    throw ApiError.badRequest('«Graduado» no se elige: el estudiante queda graduado al registrar su tesis en Investigación y movilidad');
+  }
+  await cliente.query('UPDATE cohorte_estudiantes SET estado = $3 WHERE id_cohorte = $1 AND id_estudiante = $2', [idCohorte, idUsuario, estado]);
+};
+
 const quitarPromocion = (cliente, idUsuario) =>
   cliente.query('DELETE FROM cohorte_estudiantes WHERE id_estudiante = $1', [idUsuario]);
 
@@ -139,6 +156,7 @@ const restablecerPassword = async (id, passwordHash) =>
   (await db.query('UPDATE usuarios SET password_hash = $2, debe_cambiar_password = TRUE WHERE id_usuario = $1', [id, passwordHash])).rowCount > 0;
 
 module.exports = {
+  cambiarEstadoPromocion,
   restablecerPassword,
   SEPARADOR_CAMPOS,
   list,

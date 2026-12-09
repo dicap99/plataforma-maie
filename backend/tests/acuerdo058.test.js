@@ -12,7 +12,7 @@ const conExcel = excel ? describe : describe.skip;
 if (!excel) console.warn(`Pruebas con el libro de Coordinación omitidas: falta ${RUTA_EXCEL} (no versionado).`);
 const {
   categorizar, categoria, indicadores, contar, sumarConteos, idstD, resultadoFormulario,
-  idsc, consolidadoCalificaciones, valoracionExtrema, filtrarExtremas,
+  idsc, consolidadoCalificaciones,
 } = require('../src/modules/evalDocente/acuerdo058');
 
 const SIGLA = { 'Gran Fortaleza': 'GF', Fortaleza: 'F', 'Transición': 'T', Debilidad: 'D', 'Gran Debilidad': 'GD' };
@@ -136,26 +136,6 @@ describe('Resultado de un formulario (EE) para una unidad evaluada', () => {
     expect(r.estadistica.promedio).toBeCloseTo(200 / 3, 9);
   });
 
-  it('Parágrafo 2: valoración extrema = todas las variables del docente MA (o MI)', () => {
-    expect(valoracionExtrema({ 1: 'MI', 2: 'MA', 3: 'MA', 4: 'MA' }, [2, 3, 4])).toBe('MA');
-    expect(valoracionExtrema({ 2: 'MI', 3: 'MI', 4: 'MI' }, [2, 3, 4])).toBe('MI');
-    expect(valoracionExtrema({ 2: 'MA', 3: 'NA', 4: 'MA' }, [2, 3, 4])).toBeNull();
-  });
-
-  it('Parágrafo 2: solo excluye si Coordinación lo activa y la PROMOCIÓN tiene más de 10 estudiantes', () => {
-    const extrema = resp('A', 'MA', 'MA', 'MA');
-    const normal = resp('A', 'A', 'MA', 'I');
-    const ocho = [...Array(3).fill(extrema), ...Array(5).fill(normal)];
-    // 8 respuestas de una promoción de 12 estudiantes: se excluye (lo que cuenta es la promoción).
-    expect(filtrarExtremas(ocho, [2, 3, 4], { activa: true, estudiantesPromocion: 12 })).toMatchObject({ excluidas: 3 });
-    expect(filtrarExtremas(ocho, [2, 3, 4], { activa: false, estudiantesPromocion: 12 }).excluidas).toBe(0);
-    // Promoción de 10 estudiantes: no supera el umbral.
-    expect(filtrarExtremas(ocho, [2, 3, 4], { activa: true, estudiantesPromocion: 10 }).excluidas).toBe(0);
-    // Sin el tamaño de la promoción, las respuestas de posgrado son la cota inferior (11 > 10).
-    const once = [...ocho, normal, normal, normal];
-    expect(filtrarExtremas(once, [2, 3, 4], { activa: true })).toMatchObject({ excluidas: 3 });
-    expect(filtrarExtremas(once.map((r) => ({ ...r, poblacion: 'pregrado' })), [2, 3, 4], { activa: true }).excluidas).toBe(0);
-  });
 });
 
 describe('Indicadores de promoción y programa (Art. 12, Parágrafo 1)', () => {
